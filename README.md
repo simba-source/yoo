@@ -27,6 +27,8 @@ For later runs use `pnpm start` and `pnpm host`. Rebuild after source changes. [
 
 ## Add to Cursor in about a minute
 
+**Fastest:** paste `https://github.com/simba-source/yoo` into Cursor or Copilot and ask it to *install / add Yoo to my IDE*. Follow [AGENTS.md](AGENTS.md) — the agent should clone, build, run `pnpm yoo:bootstrap-cursor`, start the runtime, pair, and drive the call tools itself.
+
 Yoo runs in Cursor as a **stdio MCP** server. First build Yoo once (`pnpm install --frozen-lockfile && pnpm build`), then pick one:
 
 **Option A — one command (merges safely, backs up first):**

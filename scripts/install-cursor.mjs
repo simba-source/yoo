@@ -96,4 +96,5 @@ console.log(dryRun
   : "Done. Restart Cursor (or reload MCP) and confirm yoo_call_status is listed.");
 if (!projectDir) {
   console.log("Tip: use --project <dir> to drop a committed .cursor/mcp.json and rule into a repo instead.");
+  console.log("Tip: pnpm yoo:bootstrap-cursor also copies the call rule and checks the runtime.");
 }

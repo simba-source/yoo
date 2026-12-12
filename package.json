@@ -13,6 +13,7 @@
     "start": "node apps/runtime/dist/index.js",
     "host": "node scripts/host.mjs",
     "yoo:install-cursor": "node scripts/install-cursor.mjs",
+    "yoo:bootstrap-cursor": "node scripts/bootstrap-cursor.mjs",
     "dev": "pnpm build && pnpm start"
   },
   "devDependencies": {
