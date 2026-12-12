@@ -59,6 +59,8 @@ test("browser final → paired VS Code adapter → model double → captions, pl
     document.documentElement.scrollHeight > innerHeight && !document.getAnimations().length), true);
   await page.setViewportSize({ width: 1280, height: 840 });
   await page.selectOption("#voice", "device");
+  await button("Advanced: manual pairing code").click();
+  await button("VS Code").click();
   await button("Get pairing code").click();
   const code = await page.locator("output").innerText();
   const post = await host.pair({ mode: "chat", workspace: "sample", code },
@@ -126,29 +128,22 @@ test("browser final → paired VS Code adapter → model double → captions, pl
   assert.deepEqual(await page.evaluate(() => window.spoken), ["Heard first", "Heard second"]);
 });
 
-test("Call UI matches the OS theme and a host-pushed editor theme", { timeout: 30000 }, async t => {
+test("debug browser page demotes marketing UX and keeps advanced pairing", { timeout: 30000 }, async t => {
   const { base, page } = await launch(t);
-  // Standalone (Cursor) path: the UI tracks the OS color scheme.
-  await page.emulateMedia({ colorScheme: "light" });
   await page.goto(base);
   await page.getByText("Runtime online").waitFor();
-  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
-  await page.emulateMedia({ colorScheme: "dark" });
-  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
-
-  // A paired in-editor host pushes its real theme; the UI matches it and locks the toggle.
+  await page.getByText("Debug UI").waitFor();
+  await page.getByText(/Use the IDE sidebar/).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Get pairing code" }).count(), 0);
+  await page.getByRole("button", { name: "Advanced: manual pairing code" }).click();
+  await page.getByRole("button", { name: "VS Code" }).click();
   await page.getByRole("button", { name: "Get pairing code" }).click();
   const code = await page.locator("output").innerText();
+  assert.match(code, /^[a-f0-9]{16}$/);
   const post = await host.pair({ mode: "chat", workspace: "sample", code },
     (_, init, callback) => request(`${base}/host`, init, callback));
   t.after(() => post({ op: "disconnect" }).catch(() => {}));
-  await post({ op: "theme", kind: "light", accent: "#ff8800" });
-  await page.waitForFunction(() => document.documentElement.dataset.theme === "light" &&
-    getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#ff8800");
-  await page.getByText("Matches editor").waitFor();
-  await post({ op: "theme", kind: "hc-dark" });
-  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark" &&
-    document.documentElement.dataset.contrast === "high");
+  await page.getByRole("button", { name: "Start voice call" }).waitFor();
 });
 
 test("optional real neural preview produces audible PCM", { skip: !process.env.YOO_VERIFY_VOICE }, async t => {

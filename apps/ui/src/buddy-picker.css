@@ -60,6 +60,29 @@
 .buddy-stills img { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; }
 .buddy-stills span { overflow: hidden; max-width: 14ch; white-space: nowrap; text-overflow: ellipsis; }
 
+.buddy-generate {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.buddy-generate form { display: flex; flex-wrap: wrap; gap: 8px; }
+.buddy-generate input {
+  flex: 1 1 140px;
+  min-width: 0;
+  border: 1px solid #394761;
+  background: #10192b;
+  color: inherit;
+  border-radius: 12px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.buddy-picker .buddy-generate-toggle {
+  width: 100%;
+  border-style: dashed;
+  color: #ffbe9d;
+  background: transparent;
+}
+
 .buddy-picker p {
   margin: 9px 0 0;
   text-align: center;

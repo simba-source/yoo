@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { WebSocketServer, type WebSocket } from "ws";
-import { HostEvent, UiEvent } from "@yoo/protocol";
+import { HostEvent, PanelEvent, UiEvent } from "@yoo/protocol";
 import { runtimePort, runtimeUrl } from "@yoo/shared";
 import { Conversation, Rejected } from "./conversation.js";
 
@@ -14,10 +14,30 @@ const types: Record<string, string> = {
 };
 const wss = new WebSocketServer({ noServer: true, maxPayload: 32_768 });
 let owner: WebSocket | undefined;
+let panelOwner = false;
 const calls = new Conversation(session => {
   if (owner?.readyState === 1) owner.send(JSON.stringify({ session }));
 });
 setInterval(() => calls.tick(), 500).unref();
+
+function readBody(req: import("node:http").IncomingMessage, limit: number) {
+  return (async () => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) throw new Rejected(413);
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  })();
+}
+
+/** Same local-process guard used by /host: no browser Origin or Sec-Fetch. */
+function hostOnly(req: import("node:http").IncomingMessage) {
+  return req.headers.origin === undefined && !req.headers["sec-fetch-site"] &&
+    req.headers["content-type"]?.split(";")[0] === "application/json";
+}
 
 const server = createServer(async (req, res) => {
   const json = (status: number, value: unknown) => {
@@ -33,26 +53,46 @@ const server = createServer(async (req, res) => {
     return json(403, { error: "origin" });
   }
   if (req.method === "POST" && req.url === "/host") {
-    if (req.headers.origin !== undefined || req.headers["sec-fetch-site"] ||
-        req.headers["content-type"]?.split(";")[0] !== "application/json") {
-      return json(403, { error: "host_only" });
-    }
+    if (!hostOnly(req)) return json(403, { error: "host_only" });
     try {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of req) {
-        size += chunk.length;
-        if (size > 98_304) throw new Rejected(413);
-        chunks.push(chunk);
-      }
-      const event = HostEvent.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      const event = HostEvent.parse(await readBody(req, 98_304));
       return json(200, calls.host(event, req.headers.authorization));
     } catch (err) {
       return json(err instanceof Rejected ? err.status : 400, { error: "rejected" });
     }
   }
+  // IDE sidebar panel channel: Node extension claims the Call UI without a browser.
+  if (req.method === "POST" && req.url === "/ui") {
+    if (!hostOnly(req)) return json(403, { error: "host_only" });
+    try {
+      const event = PanelEvent.parse(await readBody(req, 98_304));
+      if (event.op === "open") {
+        // Sidebar always wins over the browser debug tab. Re-open is idempotent.
+        if (panelOwner) return json(200, { session: calls.session() });
+        if (owner) {
+          const prev = owner;
+          owner = undefined; // prevent close handler from releasing UI underneath us
+          try { prev.close(4002, "Sidebar took over"); } catch { /* already gone */ }
+        }
+        panelOwner = true;
+        calls.setUi(true);
+        return json(200, { session: calls.session() });
+      }
+      if (!panelOwner) return json(401, { error: "no_panel" });
+      if (event.op === "close") {
+        panelOwner = false;
+        calls.setUi(false);
+        return json(200, { ok: true });
+      }
+      if (event.op === "poll") return json(200, { session: calls.session() });
+      calls.ui(UiEvent.parse(event));
+      return json(200, { session: calls.session() });
+    } catch (err) {
+      return json(err instanceof Rejected ? err.status : 400, { error: "rejected" });
+    }
+  }
   if (req.method === "GET" && req.url === "/health") return json(200, { service: "yoo", protocol: 2 });
-  // Only serve the built app. No general-purpose filesystem or session routes.
+  // Debug/fallback page only. Primary UX is the IDE sidebar panel.
   const path = req.url?.split("?")[0];
   const file = path === "/" ? "index.html"
     : path && /^\/assets\/[a-zA-Z0-9_.-]+\.[a-z0-9]+$/.test(path) ? path.slice(1) : "";
@@ -74,9 +114,9 @@ server.on("upgrade", (req, socket, head) => {
   }
   wss.handleUpgrade(req, socket, head, ws => {
     ws.on("error", () => ws.terminate());
-    if (owner) return ws.close(4001, "Yoo is already open");
+    if (owner || panelOwner) return ws.close(4001, "Yoo is already open");
     owner = ws;
-    calls.reset();
+    calls.setUi(true);
     ws.on("message", raw => {
       if (owner !== ws) return;
       try {
@@ -88,7 +128,7 @@ server.on("upgrade", (req, socket, head) => {
     ws.on("close", () => {
       if (owner !== ws) return;
       owner = undefined;
-      calls.reset();
+      calls.setUi(false);
     });
   });
 });
@@ -98,4 +138,6 @@ server.on("error", (err: NodeJS.ErrnoException) => {
     : `Could not start Yoo: ${err.code}`);
   process.exitCode = 1;
 });
-server.listen(runtimePort(), "127.0.0.1", () => console.log(`Open ${base} in Chrome or Edge`));
+server.listen(runtimePort(), "127.0.0.1", () => {
+  console.log(`Yoo runtime on ${base} · open the Yoo sidebar in VS Code/Cursor (debug UI also at ${base})`);
+});

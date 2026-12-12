@@ -35,8 +35,8 @@ test("real MCP stdio → HTTP → WebSocket; only paired host receives queued te
     return JSON.parse(result.content[0].text);
   };
   assert.equal((await tool("call_status")).paired, false);
-  await ui({ op: "pair", kind: "mcp" });
-  await tool("connect", { code: view.pairing.code });
+  // Sidebar/open UI is enough — attach needs no pairing code.
+  await tool("connect");
   await ui({ op: "start" });
   await ui({ op: "final", id: randomUUID(), text: "first" });
   assert.deepEqual(await tool("call_status"), { paired: true, inCall: true, state: "listening", pending: 1 });

@@ -35,6 +35,8 @@ recordings/
 *.webm
 *.mp4
 *.vsix
+apps/vscode/.yoo-auto-open
+apps/vscode/*.vsix
 test-results/
 playwright-report/
 

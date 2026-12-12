@@ -6,44 +6,34 @@ landed, and clearly-scoped next steps. It is intentionally honest about limits.
 
 ## Shipped today
 
-- Local runtime (`127.0.0.1:7420`) with origin/host checks, one paired consumer, and an in-memory
-  bearer. React Call UI with animated companions, captions and local neural/device voices.
+- **IDE sidebar Call panel** (VS Code/Cursor webview): activity bar, Call / Hang up / mute, state
+  chip, captions, avatar presence. Auto-attach to the local runtime (no pairing-code marketing).
+- Local runtime (`127.0.0.1:7420`) with `/ui` panel channel, origin/host checks, one paired
+  consumer, and an in-memory bearer. Browser page demoted to debug/fallback.
 - Two real two-way paths: a **VS Code/Copilot adapter** (`vscode.lm`, hands-free loop) and a
   **stdio MCP server** for Cursor and other MCP clients (agent-invoked loop).
-- End-to-end automated coverage: runtime queue protocol, MCP stdio, the VS Code adapter, voice
-  timing, and a headless browser suite that drives the production UI, WebSocket, HTTP and polling
-  adapter with doubles for mic/model/playback.
+- Automated coverage: runtime turn protocol, MCP stdio, VS Code adapter/bridge, voice timing,
+  and a headless browser suite against the debug UI.
 
 ## Just landed (quick, safe wins)
 
-- **Theme sync.** The Call UI tracks light/dark from the OS (`prefers-color-scheme`) with a manual
-  toggle, and matches a paired VS Code editor's theme kind and accent when the adapter pushes them.
-- **Accent-driven ambient lighting.** The avatar card and console glow uses the live accent color
-  (no hardcoded teal) and respects `prefers-reduced-motion`.
-- **Quiet presence.** Calmer idle/listening states, smooth transitions, no new popups.
-- **One-command Cursor install.** `pnpm yoo:install-cursor` merges Yoo's MCP entry into
-  `~/.cursor/mcp.json` (or a project's `.cursor/mcp.json`) without clobbering other servers, backs
-  up first, and supports `--dry-run`. A bundled `.cursor/rules/yoo-call.mdc` makes it feel native.
+- **Sidebar-first pivot.** Primary UX is the in-IDE panel; marketing/pairing landing demoted.
+- **Localhost attach.** Hosts can attach without a pairing code when the Call UI is open.
+- **One-command Cursor install.** `pnpm yoo:install` (make-it-happen) builds, links the extension, writes MCP, starts runtime, and opens the IDE host. `pnpm yoo:install-cursor` remains the MCP-only merge.
+- **Theme inheritance in the sidebar** via `var(--vscode-*)`.
 
 ## Theme sync: honest boundaries
 
-- **Inside VS Code (adapter path):** the extension reads `ColorThemeKind` (light / dark /
-  high-contrast) and, when the user set one, an accent from `workbench.colorCustomizations`, then
-  pushes it to the runtime so the browser Call UI restyles to match. This is a real sync of the
-  *kind*; the extension host API does not expose a theme's full token palette.
-- **If Yoo ever becomes a VS Code webview view** (see below), it could use `var(--vscode-*)` CSS
-  variables directly and inherit the theme exactly. That panel does not exist yet.
-- **Standalone browser (Cursor today):** there is no editor channel, so the UI *approximates* by
-  following the OS color scheme plus the manual accent/theme toggle. It blends in but cannot read
-  Cursor's exact theme colors.
+- **Sidebar webview:** inherits the editor theme through VS Code CSS variables.
+- **Debug browser page:** demoted; not the product face.
 
 ## Prioritized next steps
 
 ### High value
-1. **VS Code webview side panel.** Host the Call UI as a `WebviewView` so it lives in the IDE
-   chrome and inherits the theme exactly via `var(--vscode-*)`. Largest "feels inbuilt" win.
-2. **Packaging / one-click launcher.** Prebuilt desktop launcher (the `src-tauri` scaffold is a
-   start) or a `.vsix` for the adapter so newcomers skip the two-terminal dance.
+1. **MuseTalk / prompt-to-image.** The sidebar already uses the animated SVG desk companions.
+   Still open: an opt-in MuseTalk mouth worker, and a real local image model behind Generate.
+2. **Packaging / one-click launcher.** Prebuilt desktop launcher or a `.vsix` so newcomers skip the
+   two-terminal dance.
 3. **Security hardening.** Optional per-session token file for stricter local isolation, tighter
    CSP review, and a documented threat model for multi-user machines (today assumes a trusted box).
 

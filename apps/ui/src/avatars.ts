@@ -120,6 +120,43 @@ export function loadCustomAvatars(): CustomAvatar[] {
   }
 }
 
+const PROMPT_KEY = "yoo.avatarPrompt";
+
+/** Shown when a prompt cannot become a new picture. There is no image model in this repo. */
+export const GENERATE_NOTE =
+  "Yoo has no local image model. Upload a PNG, JPEG, or WebP, or pick Pip, Nori, Mochi, or Dot. Prompts stay on this machine and are not sent anywhere.";
+
+/** If a prompt names exactly one built-in buddy, select that existing character. */
+export function buddyMatchingPrompt(prompt: string): BuddyId | undefined {
+  const text = String(prompt || "").toLowerCase();
+  const rules: [BuddyId, RegExp][] = [
+    ["pip", /\bpip\b|\bfox\b|\bpeach\b/],
+    ["nori", /\bnori\b|\bmint\b|\bcat\b/],
+    ["mochi", /\bmochi\b|\bhoney\b|\bbear\b/],
+    ["dot", /\bdot\b|\blilac\b|\bpanda\b/],
+  ];
+  const hits = rules.filter(([, re]) => re.test(text));
+  return hits.length === 1 ? hits[0]![0] : undefined;
+}
+
+export function loadAvatarPrompt(): string {
+  try {
+    return localStorage.getItem(PROMPT_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveAvatarPrompt(text: string): void {
+  try {
+    const trimmed = text.trim().slice(0, 240);
+    if (trimmed) localStorage.setItem(PROMPT_KEY, trimmed);
+    else localStorage.removeItem(PROMPT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function saveCustomAvatars(list: CustomAvatar[]): boolean {
   try {
     localStorage.setItem(CUSTOM_KEY, JSON.stringify(list));

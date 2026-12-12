@@ -19,11 +19,27 @@ export class Conversation {
   private pairUntil = 0;
   private lastSeen = 0;
   private deadline = 0;
+  private uiOpen = false;
 
   constructor(
     private publish: (view: SessionSnapshot) => void,
     private now = Date.now,
   ) {}
+
+  /** Snapshot for the IDE panel HTTP poll path. */
+  session() {
+    return this.view;
+  }
+
+  hasUi() {
+    return this.uiOpen;
+  }
+
+  /** Claim or release the single Call UI (sidebar panel or browser socket). */
+  setUi(open: boolean) {
+    this.uiOpen = open;
+    this.reset();
+  }
 
   private update(patch: Partial<SessionSnapshot>) {
     this.view = { ...this.view, ...patch, pending: this.queue.length };
@@ -116,6 +132,13 @@ export class Conversation {
       this.token = randomBytes(32).toString("hex");
       this.lastSeen = this.now();
       this.update({ pairing: null, agent: { workspace: event.workspace, mode: event.mode } });
+      return { token: this.token };
+    }
+    if (event.op === "attach") {
+      if (!this.uiOpen || this.token) throw new Rejected(401);
+      this.token = randomBytes(32).toString("hex");
+      this.lastSeen = this.now();
+      this.update({ pairing: null, agent: { workspace: event.workspace, mode: event.mode }, notice: "" });
       return { token: this.token };
     }
     if (!this.token || authorization !== `Bearer ${this.token}`) throw new Rejected(401);

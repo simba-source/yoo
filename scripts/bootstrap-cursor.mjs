@@ -63,18 +63,15 @@ async function main() {
 
   const free = await portFree(7420);
   console.log("");
+  console.log("Prefer the one-shot (agents must run this, not the user):");
+  console.log("  pnpm yoo:install");
+  console.log("  (= node scripts/make-it-happen.mjs — build, MCP, extension link, runtime, host)");
   if (free) {
-    console.log("Next (agent should do this):");
-    console.log("  1. Start runtime:  pnpm start");
-    console.log("  2. Open UI:        http://127.0.0.1:7420");
-    console.log("  3. Reload Cursor MCP if yoo_* tools are missing, then:");
-    console.log("     MCP · manual → Get pairing code → yoo_connect <code>");
-    console.log("  4. Start the call in Yoo; loop yoo_listen → yoo_speak.");
+    console.log("Runtime is not up yet; make-it-happen will start it.");
   } else {
     console.log("Runtime already listening on 127.0.0.1:7420.");
-    console.log("Open http://127.0.0.1:7420 → MCP · manual → Get pairing code → yoo_connect.");
   }
-  console.log("See AGENTS.md for the full autonomous playbook.");
+  console.log("See AGENTS.md — never leave install commands as user instructions.");
 }
 
 main().catch(err => {

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { poseForState, type SessionSnapshot, type UiEvent } from "@yoo/protocol";
 import type { CallProvider } from "@yoo/providers";
+import { createCallVoice, speechRecognitionSupported, VOICES } from "./callVoice";
 import { AvatarPicker } from "./AvatarPicker";
 import { loadAvatarId, loadAvatarImageUrl, saveAvatarId, saveAvatarImageUrl } from "./avatars";
-import { createCallVoice, speechRecognitionSupported, VOICES } from "./callVoice";
 import { YooAvatar } from "./YooAvatar";
 
 function send(ws: WebSocket | null, event: UiEvent) {
@@ -12,22 +12,13 @@ function send(ws: WebSocket | null, event: UiEvent) {
   return true;
 }
 
-type ThemePref = "auto" | "light" | "dark";
-const THEME_KEY = "yoo.theme";
-const nextPref: Record<ThemePref, ThemePref> = { auto: "light", light: "dark", dark: "auto" };
-function loadThemePref(): ThemePref {
-  try {
-    const value = localStorage.getItem(THEME_KEY);
-    if (value === "light" || value === "dark" || value === "auto") return value;
-  } catch { /* storage may be blocked */ }
-  return "auto";
-}
-
+/**
+ * Debug / fallback browser UI. Primary product surface is the VS Code/Cursor sidebar panel.
+ * Keeps WebSocket call controls for automated tests and advanced manual pairing.
+ */
 export function App() {
   const [view, setView] = useState<SessionSnapshot>();
   const [connection, setConnection] = useState("Connecting…");
-  const [avatar, setAvatar] = useState(loadAvatarId);
-  const [image, setImage] = useState(loadAvatarImageUrl);
   const [voiceId, setVoiceId] = useState<string>(VOICES[0]!.id);
   const [status, setStatus] = useState("");
   const [problem, setProblem] = useState("");
@@ -38,13 +29,14 @@ export function App() {
   const [playing, setPlaying] = useState(false);
   const [talking, setTalking] = useState(false);
   const [viseme, setViseme] = useState(0);
+  const [advanced, setAdvanced] = useState(false);
   const [kind, setKind] = useState<"vscode" | "mcp">("vscode");
-  const [themePref, setThemePref] = useState<ThemePref>(loadThemePref);
-  const [prefersLight, setPrefersLight] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const current = useRef<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const spoken = useRef(new Set<string>());
+  const [avatarId, setAvatarId] = useState(loadAvatarId);
+  const [avatarImageUrl, setAvatarImageUrl] = useState(loadAvatarImageUrl);
   const agent = view?.agent;
   const callId = view?.callId;
   const [voice] = useState<CallProvider>(() => createCallVoice({
@@ -98,9 +90,9 @@ export function App() {
         clear();
         setView(undefined);
         if (ev.code === 4001) {
-          setConnection("Already open · close the other tab and reload");
+          setConnection("Already open · close the IDE sidebar or other tab and reload");
         } else {
-          setConnection("Runtime offline · run pnpm start");
+          setConnection("Runtime offline · open the Yoo Call panel in the IDE");
           retry = window.setTimeout(connect, 2000);
         }
       };
@@ -134,27 +126,9 @@ export function App() {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [view?.captions, interim]);
 
-  // Track the OS theme for the standalone (Cursor) path when no editor is driving it.
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: light)");
-    const update = () => setPrefersLight(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    document.documentElement.dataset.theme = "dark";
   }, []);
-
-  // A VS Code host pushes its real theme; otherwise approximate from OS + the local toggle.
-  const hostTheme = view?.theme ?? null;
-  useEffect(() => {
-    const root = document.documentElement;
-    const light = hostTheme
-      ? hostTheme.kind === "light" || hostTheme.kind === "hc-light"
-      : themePref === "auto" ? prefersLight : themePref === "light";
-    root.dataset.theme = light ? "light" : "dark";
-    root.dataset.contrast = hostTheme?.kind.startsWith("hc-") ? "high" : "normal";
-    if (hostTheme?.accent) root.style.setProperty("--accent", hostTheme.accent);
-    else root.style.removeProperty("--accent");
-  }, [hostTheme, themePref, prefersLight]);
 
   const start = (withMic: boolean) => {
     voice.cancelSpeak();
@@ -179,33 +153,28 @@ export function App() {
   };
   const working = view?.state === "typing" || view?.state === "mousing";
   const state = talking && !working ? "speaking" : view?.state ?? "idle";
-  const mode = agent?.mode === "mcp" ? "MCP · manual" : `Copilot · ${agent?.mode}`;
+  const mode = agent?.mode === "mcp" ? "MCP" : `Copilot · ${agent?.mode}`;
   const support = speechRecognitionSupported();
 
-  return <div className="shell">
+  return <div className="shell debug">
     <header className="mast">
       <strong className="brand"><span aria-hidden="true"><i/><i/><i/><i/><i/></span>Yoo</strong>
       <div className="lights" role="status">
         <span className={view ? "on" : ""}>{connection}</span>
-        <span className={agent && agent.mode !== "mcp" ? "on" : ""}>
-          {agent ? mode : "No agent paired"}
-        </span>
+        <span className={agent ? "on" : ""}>{agent ? mode : "No agent paired"}</span>
       </div>
-      {hostTheme
-        ? <span className="theme synced" title="Theme synced from your editor">Matches editor</span>
-        : <button className="theme" title="Call UI theme" onClick={() => {
-            const next = nextPref[themePref];
-            setThemePref(next);
-            try { localStorage.setItem(THEME_KEY, next); } catch { /* storage may be blocked */ }
-          }}>Theme: {themePref}</button>}
+      <span className="theme synced">Debug UI</span>
     </header>
     <main>
       <section className="studio" aria-label="Companion">
-        <YooAvatar state={state} pose={poseForState(state)} avatarId={avatar}
-          avatarImageUrl={image} talking={talking} viseme={viseme}/>
-        {!callId && <AvatarPicker selected={avatar} selectedImageUrl={image} onSelect={(id, url) => {
-          setAvatar(id); setImage(url); saveAvatarId(id); saveAvatarImageUrl(url);
-        }}/>}
+        <YooAvatar state={state} pose={poseForState(state)} avatarId={avatarId}
+          avatarImageUrl={avatarImageUrl} talking={talking} viseme={viseme}/>
+        <AvatarPicker selected={avatarId} selectedImageUrl={avatarImageUrl} onSelect={(id, imageUrl) => {
+          setAvatarId(id);
+          setAvatarImageUrl(imageUrl);
+          saveAvatarId(id);
+          saveAvatarImageUrl(imageUrl);
+        }}/>
         {callId && <div className="controls">
           <button disabled={!support} onClick={() => {
             if (mic) { voice.stopListen(); voice.cancelSpeak(); setInterim(""); }
@@ -229,44 +198,40 @@ export function App() {
           }}>{playing ? "Stop" : "▶ Preview"}</button>
         </div>}
         {status && <p role="status" className="note">{status}</p>}
-        {!callId && <p className="note">Neural voice downloads about 94 MB on first use. Web Speech may send microphone audio online.</p>}
       </section>
       <section className="console">
+        <div className="eyebrow">Debug / fallback</div>
+        <h1>Use the IDE sidebar<span>.</span></h1>
+        <p>
+          Primary UX is the <b>Yoo</b> Call panel beside Agents
+          (<b>Yoo: Open Beside Agents</b>).
+          This browser page is only for diagnostics and legacy pairing.
+        </p>
         {!agent ? <>
-          <div className="eyebrow">Call setup</div>
-          <h1>Talk to your<br/>coding agent<span>.</span></h1>
-          <p>Pair a workspace to get replies. Your IDE handles model access and approvals.</p>
-          <div className="modes">
-            {(["vscode","mcp"] as const).map(k => <button key={k} aria-pressed={kind === k}
-              onClick={() => {
-                if (kind !== k && view?.pairing) send(socket.current, { op: "disconnect" });
-                setKind(k);
-              }}>{k === "vscode" ? "VS Code · automatic" : "MCP · manual"}</button>)}
-          </div>
-          {kind === "vscode" ? <ol>
-            <li>From the Yoo folder, run <code>pnpm host</code> and open a trusted project in that VS Code window.</li>
-            <li>Run <b>Yoo: Connect</b> from the Command Palette. Choose your workspace and allow Copilot.</li>
-            <li>Enter the code in VS Code, then start a call here.</li>
-          </ol> : <ol>
-            <li>Add <code>apps/mcp/dist/index.js</code> as a Node stdio server in your IDE.</li>
-            <li>Ask the agent to use <b>yoo_connect</b> with your code.</li>
-            <li>Start a call and ask it to loop <b>yoo_listen</b> → <b>yoo_speak</b>. MCP cannot wake an idle agent.</li>
-          </ol>}
-          {view?.pairing && <div className="pair">
-            <small>Single use · expires in 2 minutes</small>
-            <output>{view.pairing.code}</output>
-          </div>}
-          <button className="primary" disabled={!view}
-            onClick={() => send(socket.current, { op: "pair", kind })}>
-            {view?.pairing ? "Refresh pairing code" : "Get pairing code"} <span>→</span>
+          <button className="link" onClick={() => setAdvanced(!advanced)}>
+            {advanced ? "Hide advanced pairing" : "Advanced: manual pairing code"}
           </button>
+          {advanced && <>
+            <div className="modes">
+              {(["vscode", "mcp"] as const).map(k => <button key={k} aria-pressed={kind === k}
+                onClick={() => {
+                  if (kind !== k && view?.pairing) send(socket.current, { op: "disconnect" });
+                  setKind(k);
+                }}>{k === "vscode" ? "VS Code" : "MCP"}</button>)}
+            </div>
+            {view?.pairing && <div className="pair">
+              <small>Single use · expires in 2 minutes</small>
+              <output>{view.pairing.code}</output>
+            </div>}
+            <button className="primary" disabled={!view}
+              onClick={() => send(socket.current, { op: "pair", kind })}>
+              {view?.pairing ? "Refresh pairing code" : "Get pairing code"} <span>→</span>
+            </button>
+          </>}
         </> : <>
           <div className="eyebrow">{mode}</div>
           <h2>{agent.workspace}</h2>
-          {agent.mode === "mcp" && <p>MCP is manual. Your IDE must keep calling yoo_listen and yoo_speak to reply.</p>}
           {!callId ? <>
-            <p>{agent.mode === "code" ? "Review file sharing and changes in VS Code." : agent.mode === "chat" ? "Chat only. No file access or edits." : "Check permissions in your IDE."}</p>
-            <p>Final speech and typed messages go to this agent. Web Speech may process your microphone audio remotely.</p>
             {support ? <button className="primary" onClick={() => start(true)}>Start voice call <span>→</span></button>
               : <p>For microphone input open this URL in Chrome or Edge.</p>}
             <button onClick={() => start(false)}>Start without mic</button>

@@ -1,11 +1,15 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import type { AvatarId } from "@yoo/protocol";
 import {
   AVATAR_OPTIONS,
   buddyFor,
+  buddyMatchingPrompt,
+  GENERATE_NOTE,
   isRasterUrl,
+  loadAvatarPrompt,
   loadCustomAvatars,
   readStill,
+  saveAvatarPrompt,
   saveCustomAvatars,
 } from "./avatars";
 import { BuddyHead } from "./BuddyHead";
@@ -25,6 +29,9 @@ export function AvatarPicker({
   const hint = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState(loadAvatarPrompt);
+  const [genOpen, setGenOpen] = useState(false);
   const isStill = isRasterUrl(selectedImageUrl) || customs.some((a) => a.id === selected);
   const activeBuddy = isStill ? undefined : buddyFor(selected).id;
 
@@ -48,6 +55,22 @@ export function AvatarPicker({
     }
   };
 
+  const onGenerate = (event: FormEvent) => {
+    event.preventDefault();
+    const text = prompt.trim();
+    if (!text) return;
+    saveAvatarPrompt(text);
+    setError(null);
+    const match = buddyMatchingPrompt(text);
+    if (match) {
+      const buddy = buddyFor(match);
+      onSelect(match, undefined);
+      setNote(`${GENERATE_NOTE} Showing ${buddy.name}.`);
+      return;
+    }
+    setNote(GENERATE_NOTE);
+  };
+
   return (
     <section className="buddy-picker" aria-label="Choose your desk buddy">
       <div className="buddy-choices">
@@ -60,6 +83,7 @@ export function AvatarPicker({
             disabled={busy}
             onClick={() => {
               setError(null);
+              setNote(null);
               onSelect(id, undefined);
             }}
           >
@@ -93,6 +117,27 @@ export function AvatarPicker({
           }}
         />
       </div>
+      <div className="buddy-generate">
+        <button
+          className="buddy-generate-toggle"
+          type="button"
+          aria-expanded={genOpen}
+          disabled={busy}
+          onClick={() => setGenOpen((open) => !open)}
+        >
+          Generate
+        </button>
+        <form hidden={!genOpen} onSubmit={onGenerate}>
+          <input
+            aria-label="Avatar prompt"
+            maxLength={240}
+            value={prompt}
+            placeholder="Describe a desk buddy"
+            onChange={(e) => setPrompt(e.target.value)}
+          />
+          <button type="submit" disabled={busy || !prompt.trim()}>Generate</button>
+        </form>
+      </div>
       {customs.length > 0 ? (
         <div className="buddy-stills" role="group" aria-label="Recent uploads">
           {customs.map(({ id, name, imageUrl }) => (
@@ -103,6 +148,7 @@ export function AvatarPicker({
               disabled={busy}
               onClick={() => {
                 setError(null);
+                setNote(null);
                 onSelect(id, imageUrl);
               }}
             >
@@ -113,6 +159,7 @@ export function AvatarPicker({
         </div>
       ) : null}
       <p id={hint}>Uploads stay still, without lip sync. PNG, JPEG or WebP up to 8 MB.</p>
+      {note && <p role="status">{note}</p>}
       {error && <p role="alert">{error}</p>}
     </section>
   );

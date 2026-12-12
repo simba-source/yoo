@@ -1,0 +1,7 @@
+.yoo-auto-open
+*.vsix
+test/**
+**/*.map
+**/*.ts
+.git/**
+.github/**

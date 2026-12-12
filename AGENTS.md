@@ -1,47 +1,54 @@
 # Agent install playbook for Yoo
 
-When a user pastes `https://github.com/simba-source/yoo` (or a clone path) and asks you to **add / install / set up Yoo** in their IDE, do the whole setup yourself. Do not stop at instructions unless a step truly needs the human (microphone permission, Copilot sign-in, or Cursor MCP reload).
+When a user pastes `https://github.com/simba-source/yoo` (or a clone path) and says **add this Yoo companion to my IDE** — or asks you to **add / install / set up Yoo**, or says **make it happen** — **you execute the setup yourself**. Do not deliver a runbook. Do not tell the user to run `pnpm`, `host`, or install commands. Run them in the agent shell.
 
-## Cursor (stdio MCP) — autonomous path
+Only stop for steps that truly need a human: microphone permission, Copilot sign-in, or a single IDE reload if the CLI cannot reload the window.
 
-1. **Clone or locate the repo.** Prefer an existing clone. Otherwise:
-   ```sh
-   git clone https://github.com/simba-source/yoo.git
-   cd yoo
-   ```
-2. **Install and build** (Node 22+, pnpm 9.15.9):
-   ```sh
-   pnpm install --frozen-lockfile
-   pnpm build
-   ```
-3. **Register MCP + call rule** (safe merge; backs up first):
-   ```sh
-   pnpm yoo:install-cursor
-   ```
-   For a project-local config instead of the user global:
-   ```sh
-   pnpm yoo:install-cursor --project .
-   ```
-4. **Start the runtime** if port 7420 is free:
-   ```sh
-   pnpm start
-   ```
-   Open `http://127.0.0.1:7420` (or tell the user to). Keep that process running.
-5. **Reload MCP** if the `yoo_*` tools are not yet visible in this session (Cursor Settings → MCP, or restart the agent). Then verify with `yoo_ensure_ui` / `yoo_call_status`.
-6. **Pair.** In the Call UI choose **MCP · manual** → **Get pairing code**. Call `yoo_connect` with that 16-hex code. Or open a WebSocket to `ws://127.0.0.1:7420/ws` (Origin `http://127.0.0.1:7420`), send `{"op":"pair","kind":"mcp"}`, read `session.pairing.code`, then `yoo_connect`.
-7. **Call.** Ask the user to start the call in Yoo (or click Start). Loop `yoo_listen` → `yoo_set_state` as needed → `yoo_speak` / `yoo_ask`. Follow `.cursor/rules/yoo-call.mdc`.
+**Product face:** the **Yoo Call webview** in VS Code/Cursor (activity bar **and** auxiliary/secondary sidebar beside Agents) — not the standalone browser page on `:7420`. Prefer **Yoo: Open Beside Agents**.
 
-Hard truth: MCP tools are agent-invoked. You talk back while this agent turn is active and you keep calling the tools. For a fuller hands-free loop, use the VS Code adapter (`pnpm host` + **Yoo: Connect**).
+## One command (preferred)
 
-## VS Code / Copilot — autonomous path
+From the repo root, run:
 
-1. Same clone / `pnpm install` / `pnpm build` / `pnpm start`.
-2. Launch the Extension Development Host: `pnpm host`.
-3. Tell the user to run **Yoo: Connect** in that window, paste the pairing code from the UI (**VS Code · automatic**), and start the call. You cannot complete Copilot consent or Command Palette steps without them.
+```sh
+pnpm yoo:install
+```
+
+(`node scripts/make-it-happen.mjs` is the same entrypoint.)
+
+That script **builds if needed**, merges Cursor MCP + call rule, **links the extension** into `~/.cursor/extensions`, **starts the runtime** on `127.0.0.1:7420` if it is down, and **launches an Extension Development Host** with the Call panel auto-focused (prefer beside Agents) when the Cursor/VS Code CLI is on PATH. The extension also auto-starts the runtime when the panel opens.
+
+Flags agents may use:
+
+- `--dry-run` — print actions only
+- `--no-host` — skip IDE launch (config + runtime only)
+- `--no-runtime` — skip starting the runtime
+- `--project .` — also write project-local `.cursor/mcp.json` + rule
+
+## Cursor path (if you must step through)
+
+1. **Locate or clone** the repo (prefer an existing clone).
+2. **Execute** `pnpm yoo:install` (or the equivalent steps below yourself).
+3. **Verify** `http://127.0.0.1:7420/health` returns protocol `2`.
+4. **Verify** MCP: `yoo_ensure_ui` / `yoo_call_status`. If tools are missing/errored, **do not ask the user to click Reload** — bump `mcpServers.yoo.env.YOO_MCP_REV` in `%USERPROFILE%\.cursor\mcp.json` (or re-run `pnpm yoo:install-cursor`, which writes a fresh rev). Cursor treats that as a new server config and respawns tools. `cursor --add-mcp` is broken on Windows (`cursor.cmd` strips JSON quotes); skip it there.
+5. **Attach** with `yoo_connect` **without** a pairing code once the Yoo Call panel owns the UI. Legacy codes still work if supplied.
+6. **Call** — ask the user to press **Call** in the panel (mic/UI gesture). Then loop `yoo_listen` → `yoo_set_state` as needed → `yoo_speak` / `yoo_ask`. Follow `.cursor/rules/yoo-call.mdc`.
+
+Hard truth: MCP tools are agent-invoked. You talk back while this agent turn is active and you keep calling the tools. For a fuller hands-free Copilot loop, use the VS Code adapter (**Yoo: Connect**). Copilot is not required for the basic Call UI or MCP path.
+
+## VS Code / Copilot
+
+Same: run `pnpm yoo:install`. Open/focus **Yoo: Open Beside Agents** in the Extension Development Host (auto-open is attempted). Optional **Yoo: Connect** (Copilot) → Call. No pairing code when the panel is open.
+
+## What you must not do
+
+- Do **not** reply with “run these commands” as the deliverable.
+- Do **not** send the user to the browser marketing/debug page as the main UX.
+- Do **not** invent progress — check `/health`, MCP tools, and the sidebar.
 
 ## Safety
 
 - Never expose the runtime beyond `127.0.0.1`.
 - Never commit secrets, tokens, or pairing codes.
-- `pnpm yoo:install-cursor` merges; it must not wipe other MCP servers.
+- `pnpm yoo:install-cursor` / make-it-happen MCP merge must not wipe other MCP servers.
 - Do not `npm publish` or force-push.

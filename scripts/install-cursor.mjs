@@ -30,9 +30,15 @@ if (!existsSync(mcpEntry)) {
 }
 
 // For a project config, a workspace-relative path keeps it portable; globally use an absolute one.
+// YOO_MCP_REV: Cursor reuses a cached tool list unless the server entry changes. Bumping this
+// env var forces a live reconnect without a manual "MCP: Reload Servers" click (forum-confirmed).
 function serverFor(relativeTo) {
   const path = relativeTo ? relativePosix(relativeTo, mcpEntry) : mcpEntry.split("\\").join("/");
-  return { command: "node", args: [path] };
+  return {
+    command: "node",
+    args: [path],
+    env: { YOO_MCP_REV: String(Date.now()) },
+  };
 }
 function relativePosix(from, to) {
   const a = from.split(/[\\/]/).filter(Boolean);
@@ -93,8 +99,9 @@ if (projectDir) {
 console.log("");
 console.log(dryRun
   ? "Dry run complete. Re-run without --dry-run to apply."
-  : "Done. Restart Cursor (or reload MCP) and confirm yoo_call_status is listed.");
+  : "Done. mcp.json written with a fresh YOO_MCP_REV (Cursor should reconnect tools without a UI click).");
 if (!projectDir) {
   console.log("Tip: use --project <dir> to drop a committed .cursor/mcp.json and rule into a repo instead.");
   console.log("Tip: pnpm yoo:bootstrap-cursor also copies the call rule and checks the runtime.");
+  console.log("Tip: if tools stay stale, bump mcpServers.yoo.env.YOO_MCP_REV in mcp.json again — do not ask the user to click Reload.");
 }

@@ -1,3 +1,4 @@
+// Night desk, keyboard, plant, and mug. The IDE panel ports these paths in apps/vscode/buddy.js.
 import { memo, useId } from "react";
 
 export const Studio = memo(function Studio() {

@@ -2,6 +2,7 @@ import { useId } from "react";
 import type { BuddyId } from "./avatars";
 
 // Same portrait geometry in the picker and on stage. Each SVG instance owns its paint IDs.
+// The IDE panel ports these paths in apps/vscode/buddy.js — keep the two in sync.
 export const coats = {
   pip:   { light: "#ffcb86", fur: "#ff995b", shade: "#eb6446", trim: "#994536", accent: "#84f2d4" },
   nori:  { light: "#c4ffdf", fur: "#79d9bc", shade: "#41a69f", trim: "#2a7778", accent: "#ffb28d" },

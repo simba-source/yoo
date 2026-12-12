@@ -12,6 +12,8 @@
     "test:browser": "node --test tests/browser.test.mjs",
     "start": "node apps/runtime/dist/index.js",
     "host": "node scripts/host.mjs",
+    "yoo:install": "node scripts/make-it-happen.mjs",
+    "yoo:make-it-happen": "node scripts/make-it-happen.mjs",
     "yoo:install-cursor": "node scripts/install-cursor.mjs",
     "yoo:bootstrap-cursor": "node scripts/bootstrap-cursor.mjs",
     "dev": "pnpm build && pnpm start"

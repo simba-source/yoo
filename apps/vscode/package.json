@@ -1,7 +1,7 @@
 {
   "name": "yoo-vscode",
   "displayName": "Yoo",
-  "description": "Connect a local Yoo call to a Copilot model in VS Code.",
+  "description": "In-IDE call panel for your coding agent — sidebar presence, captions, and local runtime.",
   "version": "0.0.1",
   "private": true,
   "license": "Apache-2.0",
@@ -11,17 +11,80 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": false,
-      "description": "Yoo requires a trusted local folder for pairing and reviewed editor changes."
+      "description": "Yoo requires a trusted local folder for the call panel and reviewed editor changes."
     },
     "virtualWorkspaces": false
   },
   "type": "commonjs",
   "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:yoo.panel",
+    "onView:yoo.panel.aux",
+    "onCommand:yoo.openPanel",
+    "onCommand:yoo.openBesideAgents",
+    "onCommand:yoo.connect",
+    "onCommand:yoo.startCall",
+    "onCommand:yoo.hangup",
+    "onCommand:yoo.disconnect"
+  ],
   "contributes": {
+    "configuration": {
+      "title": "Yoo",
+      "properties": {
+        "yoo.autoOpenPanel": {
+          "type": "boolean",
+          "default": false,
+          "description": "Focus the Yoo Call panel (prefer auxiliary bar beside Agents) when the extension activates (also enabled when YOO_AUTO_OPEN=1 or apps/vscode/.yoo-auto-open exists)."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "yoo",
+          "title": "Yoo",
+          "icon": "media/yoo.svg"
+        }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "yoo.aux",
+          "title": "Yoo",
+          "icon": "media/yoo.svg"
+        }
+      ]
+    },
+    "views": {
+      "yoo": [
+        {
+          "type": "webview",
+          "id": "yoo.panel",
+          "name": "Call",
+          "icon": "media/yoo.svg",
+          "contextualTitle": "Yoo Call"
+        }
+      ],
+      "yoo.aux": [
+        {
+          "type": "webview",
+          "id": "yoo.panel.aux",
+          "name": "Call",
+          "icon": "media/yoo.svg",
+          "contextualTitle": "Yoo Call"
+        }
+      ]
+    },
     "commands": [
+      { "command": "yoo.openPanel", "category": "Yoo", "title": "Open Panel" },
+      { "command": "yoo.openBesideAgents", "category": "Yoo", "title": "Open Beside Agents" },
+      { "command": "yoo.startCall", "category": "Yoo", "title": "Start Call" },
+      { "command": "yoo.hangup", "category": "Yoo", "title": "Hang Up" },
       { "command": "yoo.connect", "category": "Yoo", "title": "Connect" },
       { "command": "yoo.disconnect", "category": "Yoo", "title": "Disconnect" }
     ]
   },
-  "scripts": { "test": "node --test test/adapter.test.cjs test/host.test.cjs" }
+  "scripts": {
+    "test": "node --test test/adapter.test.cjs test/host.test.cjs test/bridge.test.cjs test/runtime.test.cjs test/buddy.test.cjs"
+  }
 }

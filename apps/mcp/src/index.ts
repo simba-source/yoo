@@ -9,7 +9,7 @@ import { z } from "zod";
 const server = new McpServer({ name: "yoo", version: "0.0.1" });
 let token = "";
 let busy = false;
-const connect = "Open Yoo, choose MCP, then call yoo_connect with a fresh pairing code.";
+const connect = "Focus Yoo Call (IDE command Yoo: Open Beside Agents or Yoo: Open Panel), then call yoo_connect with an empty code. Pairing codes are optional when the panel is open.";
 const turnId = z.string().uuid().describe("The turnId returned by yoo_listen or yoo_ask");
 const timeoutMs = z.number().int().min(250).max(45000).default(20000);
 type Result = {
@@ -18,7 +18,7 @@ type Result = {
 };
 
 async function post(event: HostEvent, signal?: AbortSignal): Promise<Result> {
-  if (!token && event.op !== "pair") throw new Error(connect);
+  if (!token && event.op !== "pair" && event.op !== "attach") throw new Error(connect);
   const timeout = AbortSignal.timeout(3500);
   const res = await fetch(`${runtimeUrl()}/host`, {
     method: "POST", redirect: "error",
@@ -43,7 +43,7 @@ async function run(fn: () => Promise<unknown>) {
     return result(await fn());
   } catch (error) {
     const message = error instanceof Error && !(error instanceof TypeError)
-      ? error.message : "Runtime unavailable. Start Yoo with pnpm start.";
+      ? error.message : "Runtime unavailable. Reopen the Yoo Call panel so the extension can start it.";
     return result({ error: message }, true);
   }
 }
@@ -58,14 +58,24 @@ server.resource("session", SESSION_URI, { mimeType: "application/json" }, async 
   contents: [{ uri: SESSION_URI, text: JSON.stringify(await status().catch(() => ({ paired: false }))) }],
 }));
 server.tool("yoo_call_status", "Check pairing and pending count (no transcript).", {}, () => run(status));
-server.tool("yoo_ensure_ui", "Check Yoo availability. Does not launch anything.", {}, () => run(async () => {
+server.tool("yoo_ensure_ui", "Check Yoo runtime health. Prefer focusing the Call panel (Yoo: Open Beside Agents) before connect.", {}, () => run(async () => {
   const res = await fetch(`${runtimeUrl()}/health`, { redirect: "error", signal: AbortSignal.timeout(2500) });
-  return { available: res.ok && (await res.json() as { protocol?: number }).protocol === 2, hint: connect };
+  return {
+    available: res.ok && (await res.json() as { protocol?: number }).protocol === 2,
+    hint: connect,
+    focusCommand: "yoo.openBesideAgents",
+  };
 }));
-server.tool("yoo_connect", "Pair this MCP process once with user permission.", {
-  code: z.string().trim().regex(/^[a-f0-9]{16}$/),
+// Empty string = localhost attach when the sidebar owns /ui. Keep the field
+// present (not .optional()) so clients that mark every property required still work.
+server.tool("yoo_connect", "Attach this MCP process to the open Yoo sidebar (or pass a legacy pairing code).", {
+  code: z.string().trim().regex(/^([a-f0-9]{16})?$/).default("").describe(
+    "Leave empty to attach to the open Yoo sidebar. Pass a 16-hex pairing code only for legacy debug pairing.",
+  ),
 }, ({ code }) => run(async () => {
-  const pair = await post({ op: "pair", code, workspace: "MCP", mode: "mcp" });
+  const pair = code
+    ? await post({ op: "pair", code, workspace: "MCP", mode: "mcp" })
+    : await post({ op: "attach", workspace: "MCP", mode: "mcp" });
   token = pair.token ?? "";
   return status();
 }));

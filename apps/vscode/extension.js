@@ -1,9 +1,26 @@
 "use strict";
 
+const { existsSync, unlinkSync } = require("node:fs");
+const { join } = require("node:path");
 const { realpath } = require("node:fs/promises");
 const { local, trusted } = require("./editor");
 const { pair, Session } = require("./host");
+const { PanelBridge } = require("./bridge");
+const { YooPanel } = require("./panel");
 const { copilot } = require("./model");
+
+/** Agents / make-it-happen set YOO_AUTO_OPEN or drop .yoo-auto-open next to the extension. */
+function shouldAutoOpenPanel(vscode, extensionPath) {
+  if (process.env.YOO_AUTO_OPEN === "1") return true;
+  try {
+    if (vscode.workspace.getConfiguration("yoo").get("autoOpenPanel") === true) return true;
+  } catch { /* configuration API may be unavailable in tests */ }
+  if (typeof extensionPath !== "string" || !extensionPath) return false;
+  const marker = join(extensionPath, ".yoo-auto-open");
+  if (!existsSync(marker)) return false;
+  try { unlinkSync(marker); } catch { /* best-effort one-shot */ }
+  return true;
+}
 
 /** Theme colors the extension host can actually see are limited, so accent is best effort. */
 const ACCENT_KEYS = ["focusBorder", "activityBar.activeBorder", "button.background", "progressBar.background"];
@@ -29,23 +46,84 @@ function readTheme(vscode) {
   return { kind, accent };
 }
 
-/** Register commands only. Nothing pairs or selects a model on startup. */
-function register(context, vscode, connectHost = pair, resolve = realpath) {
+/**
+ * Register the Yoo sidebar (activity bar + auxiliary/secondary sidebar), call commands,
+ * and optional Copilot host session. Pairing codes are not required when the panel owns /ui.
+ */
+function register(context, vscode, connectHost = pair, resolve = realpath, Bridge = PanelBridge) {
   const { window, workspace, commands } = vscode;
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Left);
-  status.command = "yoo.disconnect";
+  status.command = "yoo.openBesideAgents";
+  status.text = "$(device-camera-video) Yoo";
+  status.tooltip = "Open Yoo Call beside Agents";
+  status.show();
+
   let session;
   let pending;
+  const bridge = new Bridge({
+    extensionPath: context.extensionPath,
+    onSession: snap => panel?.showSession(snap),
+    onStatus: text => panel?.showStatus(text),
+  });
+  const panel = new YooPanel(context, vscode, bridge);
 
   function disconnect() {
     pending = undefined;
     return session?.stop();
   }
 
-  // Only syncs when the real theme APIs exist; offline tests pass a minimal vscode.
   function reportTheme() {
     if (!session || !window.activeColorTheme || !vscode.ColorThemeKind) return;
     session.reportTheme(readTheme(vscode));
+  }
+
+  /** Prefer auxiliary/secondary sidebar (Agents side); fall back to activity-bar Call. */
+  async function focusPanel(preferAux = true) {
+    if (preferAux) {
+      try { await commands.executeCommand("workbench.action.focusAuxiliaryBar"); } catch { /* optional */ }
+      try {
+        await commands.executeCommand("yoo.panel.aux.focus");
+        return "aux";
+      } catch { /* older IDE or contribution ignored */ }
+    }
+    await commands.executeCommand("yoo.panel.focus");
+    return "primary";
+  }
+
+  async function openPanel() {
+    await focusPanel(true);
+    try {
+      await bridge.ensureOpen();
+    } catch (error) {
+      // Soft status only — never instruct the user to run pnpm / never Copilot here.
+      void window.showWarningMessage(error.message || "Yoo runtime unavailable. Reopen the Call panel.");
+    }
+  }
+
+  async function openBesideAgents() {
+    await focusPanel(true);
+    try {
+      await bridge.ensureOpen();
+    } catch (error) {
+      void window.showWarningMessage(error.message || "Yoo runtime unavailable. Reopen the Call panel.");
+    }
+  }
+
+  async function startCall() {
+    await openBesideAgents();
+    if (!bridge.session?.agent) {
+      return window.showInformationMessage(
+        "Connect an agent first: ask the Cursor agent to yoo_connect, or use Yoo: Connect (Copilot) in VS Code.",
+      );
+    }
+    if (bridge.session.callId) return;
+    await bridge.send({ op: "start" });
+  }
+
+  async function hangUp() {
+    const callId = bridge.session?.callId;
+    if (!callId) return;
+    await bridge.send({ op: "hangup", callId });
   }
 
   async function connect() {
@@ -54,12 +132,13 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
     }
     const folders = workspace.workspaceFolders?.filter(f => local(f.uri));
     if (!workspace.isTrusted || vscode.env.remoteName || !folders?.length) {
-      return window.showWarningMessage("Yoo requires a trusted local folder in desktop VS Code.");
+      return window.showWarningMessage("Yoo requires a trusted local folder in desktop VS Code / Cursor.");
     }
     const attempt = {};
     pending = attempt;
     let failure = "Yoo could not open this local workspace.";
     try {
+      await openBesideAgents();
       const picked = await window.showQuickPick(
         folders.map(folder => ({ label: folder.name, description: folder.uri.fsPath, folder })),
         { title: "Yoo: Select a trusted folder", placeHolder: "Yoo will see the folder name" },
@@ -75,10 +154,19 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
       if (!choice || pending !== attempt) return;
       const { mode } = choice;
 
-      failure = "Yoo needs access to a Copilot model. Check sign-in, consent and organization policy.";
-      const models = await vscode.lm.selectChatModels({ vendor: "copilot" });
+      // Copilot is optional — Cursor/MCP path does not need it. Only prompt when this command is used.
+      let models = [];
+      try {
+        models = await vscode.lm.selectChatModels({ vendor: "copilot" });
+      } catch {
+        models = [];
+      }
       if (pending !== attempt) return;
-      if (!models.length) return window.showWarningMessage(failure);
+      if (!models.length) {
+        return window.showInformationMessage(
+          "No Copilot model available. In Cursor, keep this panel open and ask the agent to call yoo_connect — Call UI works without Copilot.",
+        );
+      }
       const selected = await window.showQuickPick(
         models.map(model => ({ label: model.name, description: model.id, model })),
         { title: "Yoo: Choose a Copilot model", placeHolder: mode === "code"
@@ -86,14 +174,20 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
           : "Copilot usage limits apply." },
       );
       if (!selected || pending !== attempt) return;
-      const code = await window.showInputBox({
-        title: "Yoo: Connect to 127.0.0.1:7420",
-        prompt: `Enter Yoo's one-time code to send ${choice.label} turns to Copilot until disconnected.`,
-        password: true, ignoreFocusOut: true,
-      });
-      if (!code?.trim() || !trusted(vscode, folder) || pending !== attempt) return;
-      failure = "Yoo pairing failed. Check the local runtime and get a fresh pairing code for VS Code.";
-      const post = await connectHost({ code: code.trim(), workspace: folder.name, mode });
+
+      failure = "Yoo could not attach to the local runtime. Reopen the Call panel and try again.";
+      let post;
+      try {
+        post = await bridge.attach({ workspace: folder.name, mode });
+      } catch {
+        const code = await window.showInputBox({
+          title: "Yoo: Connect to 127.0.0.1:7420",
+          prompt: "Auto-attach failed. Enter a one-time pairing code from the debug UI if you still use one.",
+          password: true, ignoreFocusOut: true,
+        });
+        if (!code?.trim() || !trusted(vscode, folder) || pending !== attempt) return;
+        post = await connectHost({ code: code.trim(), workspace: folder.name, mode });
+      }
       if (pending !== attempt || !trusted(vscode, folder)) {
         await post({ op: "disconnect" });
         return;
@@ -102,14 +196,16 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
       const answer = copilot(vscode, { folder, root, mode, model: selected.model });
       session = new Session(post, answer, message => {
         session = undefined;
-        status.hide();
+        status.text = "$(device-camera-video) Yoo";
+        status.tooltip = "Open Yoo Call beside Agents";
         if (message) void window.showWarningMessage(message);
       });
-      status.text = `$(plug) Yoo: ${choice.label}`;
-      status.tooltip = `Disconnect Yoo from ${folder.name} (${selected.model.name})`;
-      status.show();
+      status.text = `$(device-camera-video) Yoo: ${choice.label}`;
+      status.tooltip = `Yoo attached to ${folder.name} (${selected.model.name}) · click to open panel`;
+      status.command = "yoo.openBesideAgents";
       session.start();
       reportTheme();
+      void window.showInformationMessage("Yoo connected. Press Call in the sidebar to start.");
     } catch {
       if (pending === attempt) void window.showErrorMessage(failure);
     } finally {
@@ -117,13 +213,23 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
     }
   }
 
+  const webviewOpts = { webviewOptions: { retainContextWhenHidden: true } };
   context.subscriptions.push(
     status,
+    window.registerWebviewViewProvider("yoo.panel", panel, webviewOpts),
+    window.registerWebviewViewProvider("yoo.panel.aux", panel, webviewOpts),
+    commands.registerCommand("yoo.openPanel", openPanel),
+    commands.registerCommand("yoo.openBesideAgents", openBesideAgents),
+    commands.registerCommand("yoo.startCall", startCall),
+    commands.registerCommand("yoo.hangup", hangUp),
     commands.registerCommand("yoo.connect", connect),
-    commands.registerCommand("yoo.disconnect", disconnect),
-    workspace.onDidChangeWorkspaceFolders(disconnect),
+    commands.registerCommand("yoo.disconnect", async () => {
+      await disconnect();
+      await bridge.close();
+    }),
+    workspace.onDidChangeWorkspaceFolders(() => void disconnect()),
+    { dispose: () => void bridge.close() },
   );
-  // Live theme sync, registered only when the editor exposes these events.
   if (typeof window.onDidChangeActiveColorTheme === "function") {
     context.subscriptions.push(window.onDidChangeActiveColorTheme(reportTheme));
   }
@@ -132,7 +238,13 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
       if (event.affectsConfiguration("workbench.colorCustomizations")) reportTheme();
     }));
   }
-  return disconnect;
+  if (shouldAutoOpenPanel(vscode, context.extensionPath)) {
+    setTimeout(() => { void openBesideAgents(); }, 400);
+  }
+  return async () => {
+    await disconnect();
+    await bridge.close();
+  };
 }
 
 let shutdown;

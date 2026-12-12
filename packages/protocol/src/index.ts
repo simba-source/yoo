@@ -51,6 +51,11 @@ export const HostEvent = z.discriminatedUnion("op", [
     op: z.literal("pair"), code: z.string().trim().max(64),
     workspace: z.string().trim().min(1).max(256), mode: z.enum(["chat", "code", "mcp"]),
   }),
+  // Trusted localhost host attaches to an open Call UI without a pairing code.
+  z.object({
+    op: z.literal("attach"),
+    workspace: z.string().trim().min(1).max(256), mode: z.enum(["chat", "code", "mcp"]),
+  }),
   z.object({ op: z.literal("disconnect") }),
   z.object({ op: z.literal("status") }),
   z.object({ op: z.literal("poll") }),
@@ -62,3 +67,12 @@ export const HostEvent = z.discriminatedUnion("op", [
   z.object({ op: z.literal("hangup"), callId: z.string().uuid() }),
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
+
+/** HTTP panel channel used by the IDE sidebar (open / poll / close + normal UiEvents). */
+export const PanelEvent = z.union([
+  z.object({ op: z.literal("open") }),
+  z.object({ op: z.literal("close") }),
+  z.object({ op: z.literal("poll") }),
+  UiEvent,
+]);
+export type PanelEvent = z.infer<typeof PanelEvent>;

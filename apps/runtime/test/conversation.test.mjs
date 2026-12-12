@@ -7,13 +7,12 @@ function fixture(mode = "chat") {
   let time = 0;
   let session;
   const call = new Conversation(next => { session = next; }, () => time);
+  call.setUi(true);
   const ui = event => call.ui({ callId: session?.callId, ...event });
   ui({ op: "start" });
-  assert.equal(session, undefined);
-  ui({ op: "pair", kind: mode === "mcp" ? "mcp" : "vscode" });
-  const pair = { op: "pair", code: session.pairing.code, workspace: "fixture", mode };
-  const { token } = call.host(pair);
-  assert.throws(() => call.host(pair), { status: 401 });
+  assert.equal(session?.callId, null);
+  const { token } = call.host({ op: "attach", workspace: "fixture", mode });
+  assert.throws(() => call.host({ op: "attach", workspace: "fixture", mode }), { status: 401 });
   assert.throws(() => call.host({ op: "poll" }), { status: 401 });
   assert.ok(!JSON.stringify(session).includes(token));
   const host = event => call.host(event, `Bearer ${token}`);
@@ -21,6 +20,28 @@ function fixture(mode = "chat") {
   const poll = () => host({ op: "poll" }).turn;
   return { ui, host, poll, view: () => session, advance(ms) { time += ms; call.tick(); } };
 }
+
+test("attach requires an open UI and rejects a second consumer", () => {
+  let session;
+  const call = new Conversation(next => { session = next; });
+  assert.throws(() => call.host({ op: "attach", workspace: "x", mode: "mcp" }), { status: 401 });
+  call.setUi(true);
+  const { token } = call.host({ op: "attach", workspace: "x", mode: "mcp" });
+  assert.ok(token);
+  assert.equal(session.agent.workspace, "x");
+  assert.throws(() => call.host({ op: "attach", workspace: "y", mode: "chat" }), { status: 401 });
+});
+
+test("legacy pairing codes still work when the UI requests them", () => {
+  let session;
+  const call = new Conversation(next => { session = next; });
+  call.setUi(true);
+  call.ui({ op: "pair", kind: "vscode" });
+  const code = session.pairing.code;
+  const { token } = call.host({ op: "pair", code, workspace: "legacy", mode: "chat" });
+  assert.ok(token);
+  assert.equal(session.agent.mode, "chat");
+});
 
 test("FIFO before listen, dedup, activity and exactly one completion", () => {
   const { ui, host, poll, view } = fixture("mcp");

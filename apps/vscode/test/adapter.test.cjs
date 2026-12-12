@@ -252,37 +252,72 @@ test("paired adapter keeps only final text across turns, rejects stale approvals
   assert.doesNotMatch(JSON.stringify(sent), /let old/);
 });
 
-test("commands are opt-in, require trust and explicit selections, pair once and stop", async t => {
+test("commands are opt-in, require trust and explicit selections, auto-attach and stop", async t => {
   const f = fixture();
   const api = f.vscode;
   const commands = {};
   const events = [];
   const choices = [];
-  const status = { show() {}, hide() {} };
+  const status = { show() {}, hide() {}, text: "", tooltip: "", command: "" };
   api.StatusBarAlignment = { Left: 1 };
   api.window.createStatusBarItem = () => status;
+  api.window.registerWebviewViewProvider = () => ({ dispose() {} });
+  api.window.showInformationMessage = async () => {};
+  api.window.showWarningMessage = async () => {};
+  api.window.showErrorMessage = async () => {};
   api.workspace.onDidChangeWorkspaceFolders = () => {};
-  api.commands = { registerCommand: (name, command) => { commands[name] = command; } };
+  api.Uri = { joinPath: () => ({}) };
+  api.commands = {
+    registerCommand: (name, command) => { commands[name] = command; },
+    executeCommand: async name => {
+      events.push({ execute: name });
+      // Simulate older IDEs / missing aux contribution — fall back to primary.
+      if (name === "yoo.panel.aux.focus" || name === "workbench.action.focusAuxiliaryBar") {
+        throw new Error("aux unavailable in test");
+      }
+    },
+  };
+  api.extensionPath = path.resolve(__dirname, "..");
   api.window.showQuickPick = async items => {
     choices.push(items.map(i => i.label));
     return items.at(-1);
   };
-  api.window.showInputBox = async () => " code ";
   api.lm = { selectChatModels: async selector => { events.push(selector); return [f.model]; } };
-  const disconnect = register({ subscriptions: [] }, api, async payload => {
-    events.push(payload);
-    return async body => { events.push(body); return { callId: null, turn: null }; };
-  }, f.resolve);
+
+  class FakeBridge {
+    session = { callId: null, agent: null, captions: [], state: "idle", notice: "", pairing: null, pending: 0, theme: null };
+    constructor(opts = {}) { events.push({ bridge: Boolean(opts.extensionPath) }); }
+    async ensureOpen() { events.push({ open: true }); return this.session; }
+    async attach({ workspace, mode }) {
+      events.push({ attach: true, workspace, mode });
+      this.session = { ...this.session, agent: { workspace, mode } };
+      return async body => { events.push(body); return { callId: null, turn: null }; };
+    }
+    async send(event) { events.push({ ui: event }); return this.session; }
+    async close() { events.push({ close: true }); }
+  }
+
+  const disconnect = register({ subscriptions: [], extensionPath: api.extensionPath }, api, async () => {
+    throw new Error("legacy pair should not run");
+  }, f.resolve, FakeBridge);
   t.after(disconnect);
   api.workspace.isTrusted = false;
   await commands["yoo.connect"]();
-  assert.deepEqual(events, []);
+  assert.deepEqual(events.filter(e => !e.bridge), []);
   api.workspace.isTrusted = true;
   await commands["yoo.connect"]();
   assert.deepEqual(choices, [["example"], ["Chat", "Coding"], ["Fake"]]);
   await commands["yoo.disconnect"]();
-  assert.deepEqual(events, [
-    { vendor: "copilot" }, { code: "code", workspace: "example", mode: "code" },
-    { op: "poll" }, { op: "disconnect" },
+  assert.ok(commands["yoo.openBesideAgents"]);
+  assert.deepEqual(events.filter(e => !e.bridge), [
+    { execute: "workbench.action.focusAuxiliaryBar" },
+    { execute: "yoo.panel.aux.focus" },
+    { execute: "yoo.panel.focus" },
+    { open: true },
+    { vendor: "copilot" },
+    { attach: true, workspace: "example", mode: "code" },
+    { op: "poll" },
+    { op: "disconnect" },
+    { close: true },
   ]);
 });
