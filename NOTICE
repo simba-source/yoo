@@ -1,0 +1,15 @@
+Yoo
+Copyright 2026 Yoo contributors
+
+This product includes software developed by Yoo contributors.
+
+Licensed under the Apache License, Version 2.0.
+See the LICENSE file for the full license text.
+
+Third-party dependencies and optional model downloads retain their own
+licenses. Model weights and voice tables are not bundled in this repository.
+
+Kokoro-82M by hexgrad and the ONNX Community conversion: Apache-2.0.
+Misaki JS, Copyright 2026 Crealika: Apache-2.0. Based on misaki by hexgrad.
+ONNX Runtime Web, Copyright Microsoft Corporation: MIT.
+See docs/voice.md for sources, additional attribution and redistribution notes.

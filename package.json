@@ -1,0 +1,25 @@
+{
+  "name": "yoo",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Yoo — Call-first avatar interface for AI coding agents (MCP + thin UI)",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "build": "pnpm -r --if-present run build",
+    "typecheck": "pnpm --filter \"./packages/*\" run build && pnpm -r --if-present run typecheck",
+    "test": "node --test apps/runtime/test/conversation.test.mjs apps/mcp/test/stdio.test.mjs && pnpm --filter yoo-vscode test && pnpm --filter @yoo/ui test:voice",
+    "test:browser": "node --test tests/browser.test.mjs",
+    "start": "node apps/runtime/dist/index.js",
+    "host": "node scripts/host.mjs",
+    "dev": "pnpm build && pnpm start"
+  },
+  "devDependencies": {
+    "cross-spawn": "^7.0.6",
+    "playwright-core": "1.57.0",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

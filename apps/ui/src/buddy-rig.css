@@ -1,0 +1,129 @@
+.buddy-stage {
+  position: relative;
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 20 / 13;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: clamp(14px, 3vw, 24px);
+  background: #1a2940;
+  isolation: isolate;
+}
+
+.buddy-stage > svg,
+.buddy-stage > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.buddy-stage::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #e1f7ff24;
+}
+
+.buddy-hold, .buddy-head { transform-origin: 320px 224px; }
+.buddy-ear { transform-origin: 229px 106px; }
+.buddy-blink { transform-origin: 263px 161px; }
+.buddy-arm-left { transform-origin: 232px 283px; }
+.buddy-arm-right { transform-origin: 407px 283px; }
+
+.buddy-stage[data-state="listening"] .buddy-hold { transform: rotate(-6deg) translateY(-4px); }
+.buddy-stage[data-state="listening"] .buddy-brow { transform: translateY(-5px); }
+.buddy-stage[data-state="asking"] .buddy-hold { transform: rotate(5deg); }
+.buddy-stage[data-state="thinking"] .buddy-hold { transform: rotate(6deg) translateY(-5px); }
+.buddy-stage[data-state="thinking"] .buddy-gaze { transform: translate(8px, -8px); }
+.buddy-stage[data-state="thinking"] .buddy-arm-right { transform: rotate(82deg); }
+.buddy-stage[data-state="error"] .buddy-hold { transform: translateY(6px); }
+.buddy-stage[data-state="error"] .buddy-brow { transform: translateY(4px); }
+
+/* Only host activity engages the keyboard or mouse, independent of pose hints. */
+.buddy-stage[data-state="typing"] .buddy-expression { transform: translateY(8px); }
+.buddy-stage[data-state="typing"] .buddy-gaze { transform: translateY(5px); }
+.buddy-stage[data-state="typing"] .buddy-key { fill: #ffb998; }
+.buddy-stage[data-state="mousing"] .buddy-hold { transform: rotate(3deg); }
+.buddy-stage[data-state="mousing"] .buddy-expression { transform: translate(5px, 4px); }
+.buddy-stage[data-state="mousing"] .buddy-gaze { transform: translate(6px, 4px); }
+.buddy-stage[data-talking="true"]:not([data-state="typing"]) .buddy-arm-left {
+  transform: rotate(85deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .buddy-hold, .buddy-brow, .buddy-expression, .buddy-gaze, .buddy-arm {
+    transition: transform 260ms cubic-bezier(.26, .72, .22, 1);
+  }
+
+  .buddy-stage .buddy-blink { animation: yoo-blink 5.6s ease-in-out infinite; }
+  .buddy-stage .buddy-head { animation: yoo-breathe 4.4s ease-in-out infinite; }
+  .buddy-stage[data-state="idle"] .buddy-gaze { animation: yoo-glance 8s ease-in-out infinite; }
+  .buddy-stage[data-state="listening"] .buddy-ear { animation: yoo-perk 3.1s ease-in-out infinite; }
+  .buddy-stage[data-talking="true"] .buddy-head { animation: yoo-nod 1.4s ease-in-out infinite; }
+  .buddy-stage[data-talking="true"] .buddy-brow { animation: yoo-emphasis 1.9s ease-in-out infinite; }
+  .buddy-stage[data-talking="true"]:not([data-state="typing"]) .buddy-arm-left .buddy-paw {
+    animation: yoo-gesture 1.3s ease-in-out infinite;
+  }
+
+  .buddy-stage[data-state="typing"] .buddy-arm-left { --offset: 0ms; }
+  .buddy-stage[data-state="typing"] .buddy-arm-right { --offset: -310ms; }
+  .buddy-stage[data-state="typing"] .buddy-finger {
+    animation: yoo-tap 620ms ease-in-out infinite;
+    animation-delay: var(--offset);
+  }
+  .buddy-stage[data-state="typing"] .buddy-finger-1 { animation-delay: calc(var(--offset) - 210ms); }
+  .buddy-stage[data-state="typing"] .buddy-finger-2 { animation-delay: calc(var(--offset) - 420ms); }
+  .buddy-stage[data-state="typing"] .buddy-paw {
+    animation: yoo-wrist 620ms ease-in-out var(--offset) infinite;
+  }
+  .buddy-stage[data-state="typing"] .buddy-key { animation: yoo-key 620ms ease-in-out infinite; }
+  .buddy-stage[data-state="typing"] .buddy-key-10 { animation-delay: -310ms; }
+  .buddy-stage[data-state="mousing"] .buddy-arm-right { animation: yoo-track 2.8s ease-in-out infinite; }
+  .buddy-stage[data-state="mousing"] .buddy-arm-right .buddy-finger-0 {
+    animation: yoo-click 2.8s ease-in-out infinite;
+  }
+}
+
+@keyframes yoo-blink {
+  0%, 44%, 48%, 86%, 90%, 100% { transform: scaleY(1); }
+  46%, 88% { transform: scaleY(.08); }
+}
+@keyframes yoo-breathe { 50% { transform: translateY(-4px) rotate(-1deg); } }
+@keyframes yoo-glance {
+  0%, 26%, 41%, 68%, 82%, 100% { transform: translate(0); }
+  29%, 38% { transform: translate(-5px, 2px); }
+  71%, 79% { transform: translate(4px, -2px); }
+}
+@keyframes yoo-perk { 12%, 23% { transform: rotate(6deg); } 18%, 31% { transform: rotate(0); } }
+@keyframes yoo-nod {
+  20% { transform: translateY(-4px) rotate(1.5deg); }
+  38% { transform: translateY(2px); }
+  72% { transform: translateY(-3px) rotate(-1.5deg); }
+}
+@keyframes yoo-emphasis { 16%, 65% { transform: translateY(-5px); } 35% { transform: translateY(1px); } }
+@keyframes yoo-gesture {
+  23% { transform: rotate(14deg) translate(2px, 5px); }
+  61% { transform: rotate(-9deg) translate(-4px, -2px); }
+}
+@keyframes yoo-tap {
+  0%, 50%, 100% { transform: translateY(-6px); }
+  64% { transform: translateY(-10px); }
+  77%, 83% { transform: translateY(5px); }
+}
+@keyframes yoo-wrist {
+  25% { transform: translate(-5px, 2px); }
+  75% { transform: translate(5px, -3px); }
+}
+@keyframes yoo-key { 0%, 50%, 85%, 100% { fill: #f3f4fa; } 64%, 76% { fill: #ffb998; } }
+@keyframes yoo-track {
+  24%, 34% { transform: translate(14px, -5px); }
+  59%, 68% { transform: translate(4px, 7px); }
+  82% { transform: translate(12px, 5px); }
+}
+@keyframes yoo-click {
+  0%, 24%, 34%, 59%, 68%, 100% { transform: translateY(-4px); }
+  29%, 63% { transform: translateY(5px); }
+}

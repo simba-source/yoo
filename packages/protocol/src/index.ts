@@ -1,0 +1,54 @@
+import { z } from "zod";
+
+export type AvatarId = string;
+export type AvatarPose = "desk_idle" | "desk_typing" | "desk_thinking" | "facing_camera";
+export const WorkState = z.enum(["thinking", "typing", "mousing"]);
+export type PresenceState = z.infer<typeof WorkState> | "idle" | "listening" | "speaking" | "asking" | "error";
+export function poseForState(state: PresenceState): AvatarPose {
+  if (state === "typing" || state === "mousing") return "desk_typing";
+  if (state === "thinking") return "desk_thinking";
+  if (state === "speaking" || state === "asking") return "facing_camera";
+  return "desk_idle";
+}
+
+export const SESSION_URI = "yo://session";
+export type CaptionLine = { id: string; role: "user" | "agent" | "system"; text: string };
+export type SessionSnapshot = {
+  callId: string | null;
+  agent: { workspace: string; mode: "chat" | "code" | "mcp" } | null;
+  pairing: { code: string; kind: "vscode" | "mcp" } | null;
+  captions: CaptionLine[];
+  pending: number;
+  state: PresenceState;
+  notice: string;
+};
+
+// The browser can submit events, never replace captions or write an agent response.
+export const UiEvent = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("pair"), kind: z.enum(["vscode", "mcp"]) }),
+  z.object({ op: z.literal("disconnect") }),
+  z.object({ op: z.literal("start") }),
+  z.object({ op: z.literal("hangup"), callId: z.string().uuid() }),
+  z.object({ op: z.literal("cancel"), callId: z.string().uuid() }),
+  z.object({
+    op: z.literal("final"), callId: z.string().uuid(), id: z.string().uuid(),
+    text: z.string().trim().min(1).max(4000),
+  }),
+]);
+export type UiEvent = z.infer<typeof UiEvent>;
+
+export const ReplyText = z.string().trim().min(1).max(16000);
+export const HostEvent = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("pair"), code: z.string().trim().max(64),
+    workspace: z.string().trim().min(1).max(256), mode: z.enum(["chat", "code", "mcp"]),
+  }),
+  z.object({ op: z.literal("disconnect") }),
+  z.object({ op: z.literal("status") }),
+  z.object({ op: z.literal("poll") }),
+  z.object({ op: z.literal("state"), id: z.string().uuid(), state: WorkState }),
+  z.object({ op: z.literal("reply"), id: z.string().uuid(), text: ReplyText }),
+  z.object({ op: z.literal("fail"), id: z.string().uuid(), message: z.string().max(500) }),
+  z.object({ op: z.literal("hangup"), callId: z.string().uuid() }),
+]);
+export type HostEvent = z.infer<typeof HostEvent>;

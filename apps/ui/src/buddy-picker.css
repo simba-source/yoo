@@ -1,0 +1,81 @@
+.buddy-picker {
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+  margin: 14px auto 0;
+  container-type: inline-size;
+}
+
+.buddy-choices {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.buddy-picker button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 52px;
+  gap: 6px;
+  padding: 6px;
+  cursor: pointer;
+  background: #1c273c;
+  border: 1px solid #394761;
+  border-radius: 14px;
+  color: #edf2ff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.buddy-picker .buddy-upload {
+  border-style: dashed;
+  color: #ffbe9d;
+  background: transparent;
+}
+
+.buddy-picker button:disabled { opacity: .7; cursor: progress; }
+.buddy-picker button:not(:disabled):hover { background: #293852; border-color: #8495b1; }
+.buddy-picker button[aria-pressed="true"] {
+  border-color: #86ebd1;
+  background: #1a3b41;
+  color: #a0f8df;
+  box-shadow: inset 0 0 0 1px #86ebd1;
+}
+.buddy-picker button:focus-visible { outline: 2px solid #ffbf9f; outline-offset: 2px; }
+.buddy-choices svg { display: block; width: 44px; max-width: 100%; height: 34px; }
+.buddy-upload svg { width: 20px; }
+
+.buddy-stills {
+  display: flex;
+  overflow-x: auto;
+  gap: 8px;
+  padding: 5px;
+  margin: 5px -5px -5px;
+}
+.buddy-stills button { flex: none; min-height: 44px; padding: 4px 12px 4px 6px; }
+.buddy-stills img { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; }
+.buddy-stills span { overflow: hidden; max-width: 14ch; white-space: nowrap; text-overflow: ellipsis; }
+
+.buddy-picker p {
+  margin: 9px 0 0;
+  text-align: center;
+  text-wrap: balance;
+  color: #adbbd1;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.buddy-picker [role="alert"] { color: #ffbb9a; }
+
+@container (max-width: 564px) {
+  .buddy-choices { gap: 5px; }
+  .buddy-choices button { flex-direction: column; gap: 3px; padding-inline: 2px; font-size: 12px; }
+}
+
+@container (max-width: 286px) {
+  .buddy-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .buddy-choices .buddy-upload { grid-column: 1 / -1; flex-direction: row; min-height: 40px; padding: 2px; }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "yoo-vscode",
+  "displayName": "Yoo",
+  "description": "Connect a local Yoo call to a Copilot model in VS Code.",
+  "version": "0.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "publisher": "yoo-local",
+  "engines": { "vscode": "^1.95.0" },
+  "extensionKind": ["ui"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Yoo requires a trusted local folder for pairing and reviewed editor changes."
+    },
+    "virtualWorkspaces": false
+  },
+  "type": "commonjs",
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "yoo.connect", "category": "Yoo", "title": "Connect" },
+      { "command": "yoo.disconnect", "category": "Yoo", "title": "Disconnect" }
+    ]
+  },
+  "scripts": { "test": "node --test test/adapter.test.cjs test/host.test.cjs" }
+}
