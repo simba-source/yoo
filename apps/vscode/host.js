@@ -73,6 +73,12 @@ class Session {
     this.current = undefined;
   }
 
+  /** Push the editor's color theme to the runtime so the Call UI can match it. Best effort. */
+  reportTheme(theme) {
+    if (this.lifetime.signal.aborted) return;
+    void this.post({ op: "theme", ...theme }, this.lifetime.signal).catch(() => {});
+  }
+
   async stop(message, unpaired = false) {
     if (this.lifetime.signal.aborted) return;
     clearInterval(this.timer);

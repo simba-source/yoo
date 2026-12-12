@@ -6,9 +6,23 @@
   margin-inline: auto;
   overflow: hidden;
   border-radius: clamp(14px, 3vw, 24px);
-  background: #1a2940;
+  background: var(--stage, #1a2940);
   isolation: isolate;
+  transition: box-shadow 500ms ease;
+  box-shadow: 0 0 60px -30px var(--glow, transparent);
 }
+
+/* Ambient accent lighting that uses the synced accent color, kept subtle. */
+.buddy-stage::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(60% 55% at 50% 12%, var(--glow-soft, transparent), transparent 70%);
+  opacity: .9;
+}
+.buddy-stage[data-talking="true"] { box-shadow: 0 0 70px -24px var(--glow, transparent); }
 
 .buddy-stage > svg,
 .buddy-stage > img {
@@ -58,6 +72,9 @@
     transition: transform 260ms cubic-bezier(.26, .72, .22, 1);
   }
 
+  .buddy-stage[data-state="idle"], .buddy-stage[data-state="listening"] {
+    animation: yoo-ambient 6.5s ease-in-out infinite;
+  }
   .buddy-stage .buddy-blink { animation: yoo-blink 5.6s ease-in-out infinite; }
   .buddy-stage .buddy-head { animation: yoo-breathe 4.4s ease-in-out infinite; }
   .buddy-stage[data-state="idle"] .buddy-gaze { animation: yoo-glance 8s ease-in-out infinite; }
@@ -87,6 +104,9 @@
   }
 }
 
+@keyframes yoo-ambient {
+  50% { box-shadow: 0 0 78px -24px var(--glow, transparent); }
+}
 @keyframes yoo-blink {
   0%, 44%, 48%, 86%, 90%, 100% { transform: scaleY(1); }
   46%, 88% { transform: scaleY(.08); }

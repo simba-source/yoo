@@ -5,6 +5,30 @@ const { local, trusted } = require("./editor");
 const { pair, Session } = require("./host");
 const { copilot } = require("./model");
 
+/** Theme colors the extension host can actually see are limited, so accent is best effort. */
+const ACCENT_KEYS = ["focusBorder", "activityBar.activeBorder", "button.background", "progressBar.background"];
+
+/** A webview inherits the full theme; the extension host only reliably knows the kind. */
+function readTheme(vscode) {
+  const Kind = vscode.ColorThemeKind ?? {};
+  const kinds = {
+    [Kind.Light]: "light", [Kind.Dark]: "dark",
+    [Kind.HighContrast]: "hc-dark", [Kind.HighContrastLight]: "hc-light",
+  };
+  const kind = kinds[vscode.window.activeColorTheme?.kind] ?? "dark";
+  let accent = null;
+  try {
+    const custom = vscode.workspace.getConfiguration("workbench").get("colorCustomizations");
+    if (custom && typeof custom === "object") {
+      for (const key of ACCENT_KEYS) {
+        const value = custom[key];
+        if (typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value)) { accent = value; break; }
+      }
+    }
+  } catch { /* colorCustomizations is optional and user-controlled. */ }
+  return { kind, accent };
+}
+
 /** Register commands only. Nothing pairs or selects a model on startup. */
 function register(context, vscode, connectHost = pair, resolve = realpath) {
   const { window, workspace, commands } = vscode;
@@ -16,6 +40,12 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
   function disconnect() {
     pending = undefined;
     return session?.stop();
+  }
+
+  // Only syncs when the real theme APIs exist; offline tests pass a minimal vscode.
+  function reportTheme() {
+    if (!session || !window.activeColorTheme || !vscode.ColorThemeKind) return;
+    session.reportTheme(readTheme(vscode));
   }
 
   async function connect() {
@@ -79,6 +109,7 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
       status.tooltip = `Disconnect Yoo from ${folder.name} (${selected.model.name})`;
       status.show();
       session.start();
+      reportTheme();
     } catch {
       if (pending === attempt) void window.showErrorMessage(failure);
     } finally {
@@ -92,6 +123,15 @@ function register(context, vscode, connectHost = pair, resolve = realpath) {
     commands.registerCommand("yoo.disconnect", disconnect),
     workspace.onDidChangeWorkspaceFolders(disconnect),
   );
+  // Live theme sync, registered only when the editor exposes these events.
+  if (typeof window.onDidChangeActiveColorTheme === "function") {
+    context.subscriptions.push(window.onDidChangeActiveColorTheme(reportTheme));
+  }
+  if (typeof workspace.onDidChangeConfiguration === "function") {
+    context.subscriptions.push(workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration("workbench.colorCustomizations")) reportTheme();
+    }));
+  }
   return disconnect;
 }
 

@@ -12,6 +12,17 @@ function send(ws: WebSocket | null, event: UiEvent) {
   return true;
 }
 
+type ThemePref = "auto" | "light" | "dark";
+const THEME_KEY = "yoo.theme";
+const nextPref: Record<ThemePref, ThemePref> = { auto: "light", light: "dark", dark: "auto" };
+function loadThemePref(): ThemePref {
+  try {
+    const value = localStorage.getItem(THEME_KEY);
+    if (value === "light" || value === "dark" || value === "auto") return value;
+  } catch { /* storage may be blocked */ }
+  return "auto";
+}
+
 export function App() {
   const [view, setView] = useState<SessionSnapshot>();
   const [connection, setConnection] = useState("Connecting…");
@@ -28,6 +39,8 @@ export function App() {
   const [talking, setTalking] = useState(false);
   const [viseme, setViseme] = useState(0);
   const [kind, setKind] = useState<"vscode" | "mcp">("vscode");
+  const [themePref, setThemePref] = useState<ThemePref>(loadThemePref);
+  const [prefersLight, setPrefersLight] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const current = useRef<string | null>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -121,6 +134,28 @@ export function App() {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [view?.captions, interim]);
 
+  // Track the OS theme for the standalone (Cursor) path when no editor is driving it.
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+    const update = () => setPrefersLight(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  // A VS Code host pushes its real theme; otherwise approximate from OS + the local toggle.
+  const hostTheme = view?.theme ?? null;
+  useEffect(() => {
+    const root = document.documentElement;
+    const light = hostTheme
+      ? hostTheme.kind === "light" || hostTheme.kind === "hc-light"
+      : themePref === "auto" ? prefersLight : themePref === "light";
+    root.dataset.theme = light ? "light" : "dark";
+    root.dataset.contrast = hostTheme?.kind.startsWith("hc-") ? "high" : "normal";
+    if (hostTheme?.accent) root.style.setProperty("--accent", hostTheme.accent);
+    else root.style.removeProperty("--accent");
+  }, [hostTheme, themePref, prefersLight]);
+
   const start = (withMic: boolean) => {
     voice.cancelSpeak();
     voice.unlock();
@@ -156,6 +191,13 @@ export function App() {
           {agent ? mode : "No agent paired"}
         </span>
       </div>
+      {hostTheme
+        ? <span className="theme synced" title="Theme synced from your editor">Matches editor</span>
+        : <button className="theme" title="Call UI theme" onClick={() => {
+            const next = nextPref[themePref];
+            setThemePref(next);
+            try { localStorage.setItem(THEME_KEY, next); } catch { /* storage may be blocked */ }
+          }}>Theme: {themePref}</button>}
     </header>
     <main>
       <section className="studio" aria-label="Companion">

@@ -3,7 +3,7 @@ import type { HostEvent, SessionSnapshot, UiEvent } from "@yoo/protocol";
 
 type Turn = { id: string; text: string };
 const fresh = (): SessionSnapshot => ({
-  callId: null, agent: null, pairing: null, captions: [], pending: 0, state: "idle", notice: "",
+  callId: null, agent: null, pairing: null, captions: [], pending: 0, state: "idle", notice: "", theme: null,
 });
 
 export class Rejected extends Error {
@@ -39,7 +39,11 @@ export class Conversation {
     this.seen.clear();
     this.deadline = 0;
     if (detach) this.token = "";
-    this.update({ ...fresh(), agent: detach ? null : this.view.agent, notice });
+    // A plain hangup keeps the paired host's theme; detaching clears it with the agent.
+    this.update({
+      ...fresh(), agent: detach ? null : this.view.agent,
+      theme: detach ? null : this.view.theme, notice,
+    });
   }
 
   reset() {
@@ -120,6 +124,10 @@ export class Conversation {
     const turn = this.queue[0];
     if (event.op === "status") return { callId, state, pending };
     if (event.op === "poll") return { callId, turn: turn ?? null };
+    if (event.op === "theme") {
+      this.update({ theme: { kind: event.kind, accent: event.accent ?? null } });
+      return { ok: true };
+    }
     if (event.op === "disconnect") {
       this.end("Disconnected by host.", true);
     } else if (event.op === "hangup") {

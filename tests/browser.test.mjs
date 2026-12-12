@@ -49,6 +49,8 @@ test("browser final → paired VS Code adapter → model double → captions, pl
   await page.getByText("No agent paired").waitFor();
   assert.equal(await button("Start voice call").count(), 0);
   if (process.env.YOO_SCREENSHOT) {
+    await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     await page.screenshot({ path: "docs/yoo.png", animations: "disabled", fullPage: true });
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -122,6 +124,31 @@ test("browser final → paired VS Code adapter → model double → captions, pl
   assert.equal(tokens.at(-1).cancelled, true);
   assert.equal(await page.evaluate(() => window.mic), null);
   assert.deepEqual(await page.evaluate(() => window.spoken), ["Heard first", "Heard second"]);
+});
+
+test("Call UI matches the OS theme and a host-pushed editor theme", { timeout: 30000 }, async t => {
+  const { base, page } = await launch(t);
+  // Standalone (Cursor) path: the UI tracks the OS color scheme.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(base);
+  await page.getByText("Runtime online").waitFor();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
+
+  // A paired in-editor host pushes its real theme; the UI matches it and locks the toggle.
+  await page.getByRole("button", { name: "Get pairing code" }).click();
+  const code = await page.locator("output").innerText();
+  const post = await host.pair({ mode: "chat", workspace: "sample", code },
+    (_, init, callback) => request(`${base}/host`, init, callback));
+  t.after(() => post({ op: "disconnect" }).catch(() => {}));
+  await post({ op: "theme", kind: "light", accent: "#ff8800" });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light" &&
+    getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#ff8800");
+  await page.getByText("Matches editor").waitFor();
+  await post({ op: "theme", kind: "hc-dark" });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark" &&
+    document.documentElement.dataset.contrast === "high");
 });
 
 test("optional real neural preview produces audible PCM", { skip: !process.env.YOO_VERIFY_VOICE }, async t => {

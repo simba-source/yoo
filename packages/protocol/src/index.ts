@@ -13,6 +13,12 @@ export function poseForState(state: PresenceState): AvatarPose {
 
 export const SESSION_URI = "yo://session";
 export type CaptionLine = { id: string; role: "user" | "agent" | "system"; text: string };
+// Theme kinds track VS Code's ColorThemeKind so the Call UI can match the editor.
+export type ThemeKind = "light" | "dark" | "hc-dark" | "hc-light";
+export const ThemeKindSchema = z.enum(["light", "dark", "hc-dark", "hc-light"]);
+// A six-digit hex accent (#rrggbb) or null when the host cannot report one.
+export const AccentColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+export type ThemeState = { kind: ThemeKind; accent: string | null };
 export type SessionSnapshot = {
   callId: string | null;
   agent: { workspace: string; mode: "chat" | "code" | "mcp" } | null;
@@ -21,6 +27,8 @@ export type SessionSnapshot = {
   pending: number;
   state: PresenceState;
   notice: string;
+  // Theme pushed by an in-editor host (VS Code). Null on the standalone browser path.
+  theme: ThemeState | null;
 };
 
 // The browser can submit events, never replace captions or write an agent response.
@@ -46,6 +54,8 @@ export const HostEvent = z.discriminatedUnion("op", [
   z.object({ op: z.literal("disconnect") }),
   z.object({ op: z.literal("status") }),
   z.object({ op: z.literal("poll") }),
+  // An in-editor host reports its color theme so the Call UI can match it.
+  z.object({ op: z.literal("theme"), kind: ThemeKindSchema, accent: AccentColor.nullish() }),
   z.object({ op: z.literal("state"), id: z.string().uuid(), state: WorkState }),
   z.object({ op: z.literal("reply"), id: z.string().uuid(), text: ReplyText }),
   z.object({ op: z.literal("fail"), id: z.string().uuid(), message: z.string().max(500) }),

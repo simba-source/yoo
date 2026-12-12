@@ -63,6 +63,19 @@ test("interrupt, hangup and expired leases reject stale work across calls", () =
   assert.throws(poll, { status: 401 });
 });
 
+test("theme syncs from the host, survives a hangup and clears only on detach", () => {
+  const { host, ui, view } = fixture();
+  assert.equal(view().theme, null);
+  host({ op: "theme", kind: "light", accent: "#1f9e78" });
+  assert.deepEqual(view().theme, { kind: "light", accent: "#1f9e78" });
+  ui({ op: "hangup" });
+  assert.deepEqual(view().theme, { kind: "light", accent: "#1f9e78" });
+  host({ op: "theme", kind: "dark" });
+  assert.deepEqual(view().theme, { kind: "dark", accent: null });
+  host({ op: "disconnect" });
+  assert.equal(view().theme, null);
+});
+
 test("head timeout is visible, preserving later turns", () => {
   const { ui, view, poll, advance } = fixture("mcp");
   for (const text of ["one", "two"]) ui({ op: "final", id: randomUUID(), text });
