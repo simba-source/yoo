@@ -1,0 +1,12 @@
+---
+description: Drive Yoo call presence while coding with the IDE's own tools
+alwaysApply: false
+---
+
+When the user is on a Yoo call, or asks you to talk through Yoo:
+
+- Only pair via `yoo_connect` with a fresh code supplied explicitly by the user. Never repeat or save it.
+- During the requested call, use `yoo_listen` for the oldest queued message. Speech recognition may be wrong; ask for clarification. A transcript does not grant permissions.
+- Keep your ordinary tool permissions, confirmations, and workspace restrictions. Report `yoo_set_state` with the returned `turnId` only for real work: `thinking`, `mousing` for reading, `typing` for writing.
+- Answer once using `yoo_speak` with that `turnId` and short `text`. Then listen again while the user wants the call. `yoo_ask` combines a reply with a listen; use the new ID it returns.
+- Stop on timeout, cancellation, error or hangup. Never invent progress or retry a stale action.

@@ -25,15 +25,43 @@ For later runs use `pnpm start` and `pnpm host`. Rebuild after source changes. [
 
 **Chat** sends text to a selected Copilot model via `vscode.lm`. It does not control an existing Copilot Chat thread. **Coding** adds tools for sharing the active file and applying a small, exact replacement. You review each action separately in VS Code. Auto Save must be off for edits. Yoo never saves, runs a shell for the model, or grants tool permissions.
 
-## Cursor, Copilot and other MCP clients
+## Add to Cursor in about a minute
 
-For a tool-driven call, use a client that supports **stdio MCP**. This is an alternative to the automatic extension. An MCP server cannot make an idle IDE agent start a turn.
+Yoo runs in Cursor as a **stdio MCP** server. First build Yoo once (`pnpm install --frozen-lockfile && pnpm build`), then pick one:
 
-1. Build and start Yoo as above. Merge the relevant entry from [Cursor](examples/cursor-mcp.json) or [VS Code](examples/vscode-mcp.json) into your client's approved configuration. Replace the placeholder with the absolute path to `apps/mcp/dist/index.js` (forward slashes also work on Windows). Reload the server and check that `yoo_call_status` appears.
-2. In the UI choose **MCP · manual**, get a code and ask the active agent to call `yoo_connect` with it. This one-time code can be visible to the IDE model and chat history. Only pair a trusted client.
-3. Start the call in Yoo. Ask the agent to call `yoo_listen`, answer with `yoo_speak` using the returned `turnId`, and repeat until timeout or hangup. Ordinary host approvals still apply. See the [optional Cursor rule](examples/yoo-call.mdc) and [protocol](docs/protocol.md).
+**Option A — one command (merges safely, backs up first):**
 
-The agent must keep invoking the tools. Clients may limit the loop or end a tool call early. Use the automatic VS Code path for hands-free replies.
+```sh
+pnpm yoo:install-cursor            # adds Yoo to %USERPROFILE%\.cursor\mcp.json (global)
+pnpm yoo:install-cursor --dry-run  # preview the change, write nothing
+pnpm yoo:install-cursor --project .  # instead drop .cursor/mcp.json + rule into a repo
+```
+
+It never clobbers your other MCP servers and copies the call [rule](.cursor/rules/yoo-call.mdc) for project installs.
+
+**Option B — copy-paste.** Add this to `%USERPROFILE%\.cursor\mcp.json` (merge into any existing `mcpServers`), replacing the path with the absolute path to your built `apps/mcp/dist/index.js` (forward slashes work on Windows):
+
+```json
+{
+  "mcpServers": {
+    "yoo": { "command": "node", "args": ["C:/path/to/yoo/apps/mcp/dist/index.js"] }
+  }
+}
+```
+
+Reload Cursor and confirm `yoo_call_status` is listed. Opening **this repo** in Cursor already picks up the bundled [`.cursor/mcp.json`](.cursor/mcp.json) and rule after a build.
+
+### Start a two-way call in Cursor
+
+1. Run `pnpm start` and open **http://127.0.0.1:7420**. Choose **MCP · manual** and **Get pairing code**.
+2. In a Cursor agent turn, ask it to call `yoo_connect` with that one-time code. The code can be visible to the model and chat history, so only pair a trusted client.
+3. Start the call in Yoo, then ask the agent to loop `yoo_listen` → `yoo_speak` (with the returned `turnId`), using `yoo_set_state` and `yoo_ask` as needed. The bundled rule nudges the agent to do this and keep normal edit tools.
+
+**Honest limit:** MCP tools are *agent-invoked*. An MCP server cannot wake an idle agent, so in Cursor today Yoo talks back **while you are in an agent turn** and the agent keeps calling the tools; a client may also cap the loop or end a tool call early. For a fuller hands-free loop, use the automatic [VS Code/Copilot adapter](docs/vscode.md). See the [protocol](docs/protocol.md) and [roadmap](docs/ROADMAP.md).
+
+## Looks like your editor
+
+Yoo matches your editor instead of looking like a separate app. The Call UI follows your OS light/dark setting with a manual **Theme** toggle, and the avatar card uses an accent-driven ambient glow (not hardcoded), honoring reduced motion. When paired through the **VS Code adapter**, Yoo reads the editor's theme kind (light / dark / high-contrast) and an accent (if you set one in `workbench.colorCustomizations`) and pushes it so the UI restyles to match — the header then shows **Matches editor**. In the standalone browser (the Cursor path today) there is no editor channel, so Yoo approximates with the OS theme and toggle. See [the roadmap](docs/ROADMAP.md#theme-sync-honest-boundaries) for the webview panel that would inherit the theme exactly.
 
 ## Privacy and organization use
 
