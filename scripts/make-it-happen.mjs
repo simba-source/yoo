@@ -85,6 +85,12 @@ async function healthOk() {
   }
 }
 
+const IDES = [
+  { command: "cursor", name: "Cursor", extensionsDir: join(homedir(), ".cursor", "extensions") },
+  { command: "code", name: "VS Code", extensionsDir: join(homedir(), ".vscode", "extensions") },
+  { command: "code-insiders", name: "VS Code Insiders", extensionsDir: join(homedir(), ".vscode-insiders", "extensions") },
+];
+
 function extensionId() {
   const pkg = JSON.parse(readFileSync(extensionPkg, "utf8"));
   return {
@@ -94,12 +100,29 @@ function extensionId() {
   };
 }
 
-function extensionLinkPath() {
-  return join(homedir(), ".cursor", "extensions", extensionId().folderName);
+function extensionLinkPath(ide) {
+  return join((ide ?? IDES[0]).extensionsDir, extensionId().folderName);
 }
 
-function linkExtensionFallback() {
-  const link = extensionLinkPath();
+function commandExists(command) {
+  return new Promise(resolvePromise => {
+    const probe = spawn(command, ["--version"], { shell: true, stdio: "ignore" });
+    probe.on("error", () => resolvePromise(false));
+    probe.on("exit", c => resolvePromise(c === 0));
+  });
+}
+
+/** Every installed IDE CLI (cursor, code, code-insiders), in preference order. */
+async function whichIdes() {
+  const found = [];
+  for (const ide of IDES) {
+    if (await commandExists(ide.command)) found.push(ide);
+  }
+  return found;
+}
+
+function linkExtensionInto(ide) {
+  const link = extensionLinkPath(ide);
   mkdirSync(dirname(link), { recursive: true });
   if (existsSync(link)) {
     const stat = lstatSync(link);
@@ -117,19 +140,33 @@ function linkExtensionFallback() {
   }
   // Junction on Windows needs no admin; dir symlink elsewhere.
   symlinkSync(extensionDir, link, process.platform === "win32" ? "junction" : "dir");
-  log(`extension linked → ${link}`);
+  log(`extension linked → ${link} (${ide.name})`);
   return link;
+}
+
+/** Link the extension into every IDE the CLI could not handle. */
+function linkExtensionFallback(ides = []) {
+  const targets = ides.length ? ides : IDES;
+  let first = "";
+  for (const ide of targets) {
+    const link = linkExtensionInto(ide);
+    if (!first) first = link;
+  }
+  return first;
 }
 
 async function installExtension() {
   const { marketplaceId } = extensionId();
   const vsix = join(root, "apps", "vscode", "yoo-vscode.vsix");
   if (dry) {
-    log(`would package + cursor --install-extension (or link) → ${marketplaceId}`);
+    log(`would package + install the VSIX into every detected IDE (or link) → ${marketplaceId}`);
     return extensionLinkPath();
   }
 
-  // Prefer a real VSIX install so `cursor --list-extensions` sees yoo-local.yoo-vscode.
+  // Prefer a real VSIX install so `--list-extensions` sees yoo-local.yoo-vscode.
+  // Try every installed IDE (cursor, code, code-insiders) — a VS Code-only machine
+  // must still get the extension even when `code` is not on PATH.
+  let packaged = false;
   try {
     await run("npx", [
       "--yes",
@@ -140,15 +177,27 @@ async function installExtension() {
       "-o",
       vsix,
     ], { cwd: extensionDir });
-    const ide = (await whichIde()) ?? "cursor";
-    await run(ide, ["--install-extension", vsix, "--force"]);
-    log(`extension installed via VSIX → ${marketplaceId}`);
-    try { rmSync(vsix, { force: true }); } catch { /* optional cleanup */ }
-    return extensionLinkPath();
+    packaged = true;
   } catch (err) {
-    log(`VSIX install skipped (${err instanceof Error ? err.message : err}); linking instead`);
-    return linkExtensionFallback();
+    log(`VSIX packaging skipped (${err instanceof Error ? err.message : err}); linking instead`);
   }
+  if (packaged) {
+    const ides = await whichIdes();
+    let installed = false;
+    for (const ide of ides) {
+      try {
+        await run(ide.command, ["--install-extension", vsix, "--force"]);
+        log(`extension installed via VSIX → ${marketplaceId} (${ide.name})`);
+        installed = true;
+      } catch (err) {
+        log(`VSIX install into ${ide.name} failed (${err instanceof Error ? err.message : err})`);
+      }
+    }
+    try { rmSync(vsix, { force: true }); } catch { /* optional cleanup */ }
+    if (installed) return extensionLinkPath(ides[0]);
+    if (!ides.length) log("no IDE CLI on PATH — falling back to extension links");
+  }
+  return linkExtensionFallback();
 }
 
 async function refreshMcpCli() {
@@ -276,16 +325,8 @@ async function installMcp() {
 }
 
 function whichIde() {
-  // Prefer Cursor; fall back to VS Code `code`.
-  return new Promise(resolvePromise => {
-    const probe = spawn("cursor", ["--version"], { shell: true, stdio: "ignore" });
-    probe.on("error", () => {
-      const code = spawn("code", ["--version"], { shell: true, stdio: "ignore" });
-      code.on("error", () => resolvePromise(null));
-      code.on("exit", c => resolvePromise(c === 0 ? "code" : null));
-    });
-    probe.on("exit", c => resolvePromise(c === 0 ? "cursor" : null));
-  });
+  // Prefer Cursor; fall back to VS Code `code`, then Insiders.
+  return whichIdes().then(ides => ides[0]?.command ?? null);
 }
 
 async function launchHost() {
