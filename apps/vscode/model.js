@@ -2,7 +2,7 @@
 
 const { editorTools } = require("./editor");
 
-/** Make a turn handler for one user-selected Copilot model. */
+/** Make a turn handler for one user-selected IDE chat model. */
 function copilot(vscode, selection, toolsForTurn = editorTools) {
   const { model, mode } = selection;
   const Message = vscode.LanguageModelChatMessage;

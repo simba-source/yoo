@@ -12,58 +12,38 @@ const { YooPanel } = require("../panel");
 const root = join(__dirname, "..", "..", "..");
 const norm = (value) => value.replace(/\r\n/g, "\n").trim();
 
-test("desk svg matches the existing companion paths", () => {
-  const head = readFileSync(join(root, "apps/ui/src/BuddyHead.tsx"), "utf8");
-  const desk = readFileSync(join(root, "apps/ui/src/BuddyDesk.tsx"), "utf8");
-  const avatar = readFileSync(join(root, "apps/ui/src/YooAvatar.tsx"), "utf8");
-  const sources = head + desk + avatar;
-  const signatures = [
-    "M210 131Q187 85 202 30Q206 14 224 21Q264 37 282 78Z",
-    "M287 61Q300 57 303 60L301 85Q292 104 287 61M311 59H329Q320 136 311 59M337 60L353 61Q348 104 339 85Z",
-    "rotate(28 263 162)",
-    'cx="235" cy="82" r="46"',
-    "M18 7H288L307 47Q310 61 297 61H5Q-6 61 -4 47Z",
-    "M63 27A23 23 0 1 0 85 60A26 26 0 0 1 63 27",
-    "M207 316Q201 224 320 223Q439 224 433 316",
-    "M-1 15Q-16 -45 27 -86Q53 -30 -1 15",
-    "M-33 9H33V47Q33 68 0 68Q-33 68 -33 47Z",
-    "M303 205Q320 219 337 205",
-    "M171 147Q171 136 181 136",
-  ];
-  const pip = buddy.stageSvg("pip", "stage");
-  const nori = buddy.stageSvg("nori", "stage");
-  const mochi = buddy.stageSvg("mochi", "stage");
-  const dot = buddy.stageSvg("dot", "stage");
-  assert.match(pip, /viewBox="0 0 640 416"/);
-  assert.match(pip, /aria-label="Pip at the desk"/);
-  assert.doesNotMatch(pip, /viewBox="0 0 200 200"/);
-  assert.equal(new Set([pip, nori, mochi, dot]).size, 4);
-  assert.match(pip, /M210 131Q187 85/);
-  assert.doesNotMatch(pip, /cx="235" cy="82" r="46"/);
-  assert.match(nori, /translate\(-6 13\) rotate\(-7 235 96\)/);
-  assert.match(mochi, /cx="235" cy="82" r="46"/);
-  assert.match(dot, /rotate\(28 263 162\)/);
-  for (const signature of signatures) {
-    assert.ok(sources.includes(signature), signature);
-    const picture = signature.includes("rotate(28") ? dot
-      : signature.includes('r="46"') ? mochi
-      : signature.includes("M287 61") ? nori
-      : pip;
-    assert.ok(picture.includes(signature), signature);
+test("muse stills are the call companions", () => {
+  const ids = buddy.BUDDIES.map((option) => option.id);
+  assert.deepEqual(ids, ["owl", "bear", "fox", "otter", "capy", "bot"]);
+  assert.equal(buddy.DEFAULT_ID, "bear");
+  for (const id of ids) {
+    for (const file of ["desk-idle.jpg", "desk-typing.jpg", "facing-camera.jpg"]) {
+      const path = join(root, "apps/vscode/media/avatars", id, file);
+      const bytes = readFileSync(path);
+      assert.ok(bytes.length > 1000, path);
+      assert.equal(bytes[0], 0xff);
+      assert.equal(bytes[1], 0xd8);
+    }
   }
-  assert.match(buddy.thumbSvg("pip", "thumb-pip"), /viewBox="150 8 340 260"/);
+  assert.equal(buddy.POSE_FILES.desk_thinking, "desk-typing.jpg");
+  assert.equal(buddy.poseForState("speaking"), "facing_camera");
+  const buttons = buddy.choiceButtons({ owl: "owl.jpg", bear: "bear.jpg" });
+  assert.match(buttons, /data-buddy="owl"/);
+  assert.match(buttons, /src="bear.jpg"/);
+  assert.doesNotMatch(buttons, /<svg/);
 });
 
-test("prompt selects one existing buddy and does not invent art", () => {
-  assert.equal(buddy.buddyMatchingPrompt("a peach fox with headphones"), "pip");
-  assert.equal(buddy.buddyMatchingPrompt("mint cat"), "nori");
-  assert.equal(buddy.buddyMatchingPrompt("honey bear"), "mochi");
-  assert.equal(buddy.buddyMatchingPrompt("lilac panda"), "dot");
-  assert.equal(buddy.buddyMatchingPrompt("a blue owl astronaut"), undefined);
-  assert.equal(buddy.buddyMatchingPrompt("cat and bear"), undefined);
-  const avatars = readFileSync(join(root, "apps/ui/src/avatars.ts"), "utf8");
-  assert.ok(avatars.includes(buddy.GENERATE_NOTE));
+test("prompt selects one existing still and does not invent art", () => {
+  assert.equal(buddy.buddyMatchingPrompt("a speckled owl with headphones"), "owl");
+  assert.equal(buddy.buddyMatchingPrompt("chubby bear"), "bear");
+  assert.equal(buddy.buddyMatchingPrompt("desk fox"), "fox");
+  assert.equal(buddy.buddyMatchingPrompt("river otter"), "otter");
+  assert.equal(buddy.buddyMatchingPrompt("a capybara"), "capy");
+  assert.equal(buddy.buddyMatchingPrompt("a small robot"), "bot");
+  assert.equal(buddy.buddyMatchingPrompt("a blue owl astronaut and a bear"), undefined);
+  assert.equal(buddy.buddyMatchingPrompt("cat and panda"), undefined);
   assert.match(buddy.GENERATE_NOTE, /no local image model/);
+  assert.match(buddy.GENERATE_NOTE, /Owl, Bear, Fox, Otter, Capy, or Bot/);
 });
 
 test("raster guard accepts png data urls only", () => {
@@ -73,20 +53,26 @@ test("raster guard accepts png data urls only", () => {
   assert.equal(buddy.isRasterUrl("https://example.com/pip.png"), false);
 });
 
-test("call panel renders the desk picker instead of the smiley", () => {
+test("call panel renders the muse stills instead of cartoon rigs", () => {
   const panel = new YooPanel({ extensionUri: { fsPath: join(__dirname, "..") } }, {
-    Uri: { joinPath: (...parts) => parts.join("/") },
+    Uri: { joinPath: (...parts) => ({ path: parts.join("/") }) },
   }, {});
-  const html = panel.html({ cspSource: "https://webview.test" });
-  assert.match(html, /viewBox="0 0 640 416"/);
+  const html = panel.html({
+    cspSource: "https://webview.test",
+    asWebviewUri: (uri) => `https://webview.test${uri.path}`,
+  });
   assert.match(html, /buddy-stage/);
   assert.match(html, /Choose your desk buddy/);
-  for (const label of ["Pip, Peach fox", "Nori, Mint cat", "Mochi, Honey bear", "Dot, Lilac panda", "Upload", "Generate"]) {
+  assert.match(html, /class="stage-still"/);
+  assert.match(html, /media\/avatars\/bear\/desk-idle\.jpg/);
+  assert.match(html, /media\/avatars\/owl\/facing-camera\.jpg/);
+  for (const label of ["Owl, Speckled owl", "Bear, Chubby bear", "Fox, Desk fox", "Otter, River otter", "Capy, Capybara", "Bot, Desk bot", "Upload", "Generate", "Connect agent"]) {
     assert.ok(html.includes(label), label);
   }
-  assert.doesNotMatch(html, /viewBox="0 0 200 200"/);
-  assert.match(html, /img-src data:/);
-  assert.match(html, /yoo-blink/);
+  assert.doesNotMatch(html, /Copilot/i);
+  assert.doesNotMatch(html, /viewBox="0 0 640 416"/);
+  assert.doesNotMatch(html, /Pip|Nori|Mochi|Dot/);
+  assert.match(html, /img-src https:\/\/webview\.test data:/);
   assert.match(html, /replace\(\/\\\.\[\^\.\]\+\$\//);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 2);

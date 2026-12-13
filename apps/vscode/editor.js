@@ -64,7 +64,7 @@ function editorTools(vscode, { folder, root }, signal, state, resolve = realpath
   async function share() {
     if (!await valid()) return { result: "No eligible unchanged current file. Nothing shared." };
     const choice = await vscode.window.showWarningMessage(
-      "Yoo: Share this whole editor with Copilot for this turn?",
+      "Yoo: Share this whole editor with the agent for this turn?",
       { modal: true, detail: `${quote(doc.uri.fsPath)}\nIncludes unsaved text. Replies may quote it in Yoo and be spoken aloud.` },
       "Share Once");
     if (choice !== "Share Once") return { result: "Sharing declined. Do not retry." };

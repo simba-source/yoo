@@ -1,6 +1,6 @@
 # Yoo sidebar in VS Code / Cursor
 
-Yoo’s primary surface is a **Call webview** in the activity bar and the **auxiliary / secondary sidebar** (beside Agents in Cursor): the desk companions (Pip, Nori, Mochi, Dot), Upload, Generate, state chip, captions, Call / Hang up / mute. The extension **auto-starts** the local runtime when the panel opens. Copilot via `vscode.lm` is optional — Cursor agents use MCP `yoo_connect`. Generate stores a prompt locally; this repo has no image model.
+Yoo’s primary surface is a **Call webview** in the activity bar and the **auxiliary / secondary sidebar** (beside Agents in Cursor): still companions (Owl, Bear, Fox, Otter, Capy, Bot), Upload, Generate, state chip, captions, Call / Hang up / mute. The extension **auto-starts** the local runtime when the panel opens. In Cursor, **Call** asks the agent chat to `yoo_connect` with an empty code. A language-model picker is only used when the IDE exposes one. Generate stores a prompt locally; this repo has no image model.
 
 ## Run
 
@@ -16,9 +16,9 @@ Manual pieces if you are debugging:
 
 1. `pnpm build` then open the Yoo Call panel — the extension spawns the runtime if `/health` is down.
 2. **Yoo: Open Beside Agents** (or **Yoo: Open Panel**) in a trusted local folder.
-3. **Copilot path (VS Code):** **Yoo: Connect** / **Connect Copilot**. Pick folder, Chat/Coding, and model. Auto-attach — no pairing code.
+3. **Chat model path (when the IDE exposes one):** **Yoo: Connect** / **Connect agent**. Pick folder, Chat/Coding, and model. Auto-attach — no pairing code.
 4. **Cursor / MCP path:** keep the panel open; agent calls `yoo_connect` with an empty code.
-5. Press **Call**. **Yoo: Disconnect** stops a Copilot host session.
+5. Press **Call**. **Yoo: Disconnect** stops a host session that the extension started.
 
 Restricted Mode, virtual workspaces, and remote windows are not supported.
 
@@ -30,7 +30,7 @@ Same as before: **Share Once** and **Apply Once** modals; Auto Save must be off;
 
 - The sidebar talks to `http://127.0.0.1:7420/ui` and `/host` from the extension host (no browser Origin). Pairing codes are optional when the panel owns the UI (`attach`).
 - Captions and presence live in the webview. Device speech synthesis may run in the panel; mic recognition uses the webview’s SpeechRecognition when available.
-- Copilot path: final transcripts go to the selected model with the last 12 exchanges of context within a call.
+- Chat-model path: final transcripts go to the selected model with the last 12 exchanges of context within a call.
 
 ## Offline verification
 

@@ -47,7 +47,7 @@ function post(url, body, headers = {}, request = http.request) {
 }
 
 /**
- * Owns the Call UI over HTTP `/ui` and can auto-attach a Copilot host over `/host`.
+ * Owns the Call UI over HTTP `/ui` and can auto-attach a chat-model host over `/host`.
  * The webview never talks to the runtime directly.
  */
 class PanelBridge {

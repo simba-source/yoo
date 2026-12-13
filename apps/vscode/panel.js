@@ -83,12 +83,23 @@ class YooPanel {
       "default-src 'none'",
       `style-src ${webview.cspSource} 'unsafe-inline'`,
       `script-src ${webview.cspSource} 'unsafe-inline'`,
-      "img-src data:",
+      `img-src ${webview.cspSource} data:`,
     ].join("; ");
     const buddySource = readFileSync(join(__dirname, "buddy.js"), "utf8").replace(/<\/(script)/gi, "<\\/$1");
     const buddyCss = readFileSync(join(__dirname, "media", "buddy.css"), "utf8");
-    const choices = buddy.choiceButtons();
-    const initialStage = buddy.stageSvg("pip", "stage");
+    const stills = {};
+    for (const option of buddy.BUDDIES) {
+      stills[option.id] = {};
+      for (const [pose, file] of Object.entries(buddy.POSE_FILES)) {
+        const uri = this.vscode.Uri.joinPath(this.context.extensionUri, "media", "avatars", option.id, file);
+        stills[option.id][pose] = String(webview.asWebviewUri ? webview.asWebviewUri(uri) : uri);
+      }
+    }
+    const choices = buddy.choiceButtons(Object.fromEntries(
+      buddy.BUDDIES.map((option) => [option.id, stills[option.id].desk_idle]),
+    ));
+    const initialSrc = stills[buddy.DEFAULT_ID].desk_idle;
+    const stillJson = JSON.stringify(stills).replace(/</g, "\\u003c");
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -161,6 +172,10 @@ class YooPanel {
     ${buddyCss}
     .buddy-picker { margin-top: 0; }
     .buddy-picker p:empty { display: none; }
+    .buddy-stage > img { object-fit: cover; }
+    .buddy-choices .still-thumb {
+      display: block; width: 100%; height: 42px; object-fit: cover; border-radius: 8px;
+    }
     .buddy-mouth .mouth-v { display: none; }
     .buddy-stage[data-viseme="0"] .mouth-v0,
     .buddy-stage[data-viseme="1"] .mouth-v1,
@@ -236,10 +251,10 @@ class YooPanel {
     </div>
   </header>
 
-  <div class="buddy-stage" id="stage" data-state="idle" data-pose="desk_idle" data-talking="false" data-viseme="0" data-kind="rig" data-buddy="pip">
-    ${initialStage}
+  <div class="buddy-stage" id="stage" data-state="idle" data-pose="desk_idle" data-talking="false" data-viseme="0" data-kind="still" data-buddy="bear">
+    <img class="stage-still" id="stageImg" alt="Bear" draggable="false" src="${initialSrc}"/>
   </div>
-  <p class="buddy-label" id="buddyLabel">Pip · Peach fox</p>
+  <p class="buddy-label" id="buddyLabel">Bear · Chubby bear</p>
   <section class="buddy-picker" aria-label="Choose your desk buddy">
     <div class="buddy-choices" id="choices">
       ${choices}
@@ -269,7 +284,7 @@ class YooPanel {
 
   <div class="row" id="precall">
     <button class="primary" id="call" disabled>Call</button>
-    <button class="secondary" id="connect">Connect Copilot</button>
+    <button class="secondary" id="connect">Connect agent</button>
   </div>
   <div class="row hidden" id="incall">
     <button class="secondary" id="mute">Mute</button>
@@ -286,6 +301,7 @@ class YooPanel {
   <script>
     const vscode = acquireVsCodeApi();
     const YooBuddy = window.YooBuddy;
+    const STILLS = ${stillJson};
     const stateEl = document.getElementById("state");
     const stateLabel = document.getElementById("stateLabel");
     const agentChip = document.getElementById("agentChip");
@@ -293,13 +309,13 @@ class YooPanel {
     const agentDetail = document.getElementById("agentDetail");
     const stage = document.getElementById("stage");
     const prior = vscode.getState() || {};
-    let avatarId = typeof prior.avatarId === "string" ? prior.avatarId : "pip";
+    let avatarId = typeof prior.avatarId === "string" ? prior.avatarId : YooBuddy.DEFAULT_ID;
     let avatarImageUrl = YooBuddy.isRasterUrl(prior.avatarImageUrl) ? prior.avatarImageUrl : undefined;
     let customs = Array.isArray(prior.customs)
       ? prior.customs.filter((item) => item && typeof item.id === "string" && typeof item.name === "string" && YooBuddy.isRasterUrl(item.imageUrl)).slice(0, 8)
       : [];
     let draftPrompt = typeof prior.prompt === "string" ? prior.prompt.slice(0, 240) : "";
-    if (!YooBuddy.BUDDIES.some((buddy) => buddy.id === avatarId) && !String(avatarId).startsWith("custom-")) avatarId = "pip";
+    if (!YooBuddy.BUDDIES.some((buddy) => buddy.id === avatarId) && !String(avatarId).startsWith("custom-")) avatarId = YooBuddy.DEFAULT_ID;
     if (String(avatarId).startsWith("custom-") && !avatarImageUrl) avatarId = "pip";
     let talking = false;
     let talkTimer = null;
@@ -313,6 +329,7 @@ class YooPanel {
     const callBtn = document.getElementById("call");
     const muteBtn = document.getElementById("mute");
     let session = null;
+    let connecting = false;
     let mic = false;
     let recognition = null;
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -374,32 +391,32 @@ class YooPanel {
       }, 140);
       applyPresence();
     }
+    function poseSrc(id) {
+      const pack = STILLS[id] || STILLS[YooBuddy.DEFAULT_ID];
+      const pose = stage.dataset.pose || "desk_idle";
+      return pack[pose] || pack.desk_idle;
+    }
     function paintBuddy() {
       const still = YooBuddy.isRasterUrl(avatarImageUrl) ? avatarImageUrl : "";
-      const builtin = YooBuddy.buddyById(still ? "pip" : avatarId);
+      const builtin = YooBuddy.buddyById(still ? YooBuddy.DEFAULT_ID : avatarId);
       const custom = customs.find((item) => item.id === avatarId);
-      if (still) {
-        if (shownStill !== still) {
-          stage.replaceChildren();
-          const img = document.createElement("img");
-          img.alt = "Custom still avatar";
-          img.draggable = false;
-          img.src = still;
-          stage.appendChild(img);
-          shownStill = still;
-        }
-        stage.dataset.kind = "still";
-        stage.dataset.buddy = avatarId;
-        document.getElementById("buddyLabel").textContent = (custom && custom.name) || "Upload";
-      } else {
-        shownStill = "";
-        if (stage.dataset.kind !== "rig" || stage.dataset.buddy !== builtin.id) {
-          stage.innerHTML = YooBuddy.stageSvg(builtin.id, "stage");
-          stage.dataset.kind = "rig";
-          stage.dataset.buddy = builtin.id;
-        }
-        document.getElementById("buddyLabel").textContent = builtin.name + " · " + builtin.description;
+      const src = still || poseSrc(builtin.id);
+      let img = stage.querySelector("img.stage-still");
+      if (!img) {
+        stage.replaceChildren();
+        img = document.createElement("img");
+        img.className = "stage-still";
+        img.draggable = false;
+        stage.appendChild(img);
       }
+      if (img.getAttribute("src") !== src) img.setAttribute("src", src);
+      img.alt = still ? ((custom && custom.name) || "Upload") : builtin.name;
+      shownStill = src;
+      stage.dataset.kind = "still";
+      stage.dataset.buddy = still ? avatarId : builtin.id;
+      document.getElementById("buddyLabel").textContent = still
+        ? ((custom && custom.name) || "Upload")
+        : builtin.name + " · " + builtin.description;
       const pressed = still ? "" : builtin.id;
       for (const btn of document.querySelectorAll("[data-buddy]")) {
         btn.setAttribute("aria-pressed", btn.dataset.buddy === pressed ? "true" : "false");
@@ -449,26 +466,37 @@ class YooPanel {
       stateEl.dataset.live = callId ? (state === "listening" ? "call" : "busy") : (agent ? "true" : "false");
       if (!callId && talking) setTalking(false);
       else applyPresence();
+      paintBuddy();
 
+      if (agent && connecting && !callId) {
+        connecting = false;
+        ui({ op: "start" });
+        if (Speech) setMic(true);
+      } else if (agent) connecting = false;
+      const kind = !agent ? "" : agent.mode === "mcp" ? "Cursor agent" : agent.mode === "code" ? "Coding" : "Chat";
       if (!session) {
         meta.textContent = "Starting local runtime…";
         agentLabel.textContent = "Offline";
         agentChip.dataset.live = "false";
         agentDetail.textContent = "Waiting for runtime";
       } else if (agent) {
-        const kind = agent.mode === "mcp" ? "MCP" : "Copilot " + agent.mode;
         meta.textContent = callId ? "In call · speak or type below" : "Ready · press Call";
         agentLabel.textContent = kind;
         agentChip.dataset.live = "true";
         agentDetail.textContent = agent.workspace + " · " + kind;
+      } else if (connecting) {
+        meta.textContent = "Asking the agent chat to connect…";
+        agentLabel.textContent = "Connecting";
+        agentChip.dataset.live = "true";
+        agentDetail.textContent = "No pairing code. This chat attaches with yoo_connect.";
       } else {
-        meta.textContent = "Choose a desk buddy, then connect an agent";
+        meta.textContent = "Pick a companion, then press Call";
         agentLabel.textContent = "No agent";
         agentChip.dataset.live = "false";
-        agentDetail.textContent = "Cursor: ask agent to yoo_connect · VS Code: Connect Copilot";
+        agentDetail.textContent = "Press Call to connect this chat";
       }
 
-      callBtn.disabled = !agent || !!callId;
+      callBtn.disabled = !session || !!callId;
       precall.classList.toggle("hidden", !!callId);
       incall.classList.toggle("hidden", !callId);
       compose.classList.toggle("hidden", !callId);
@@ -476,7 +504,7 @@ class YooPanel {
       const captions = session?.captions || [];
       log.innerHTML = captions.length
         ? captions.map(line => \`<p class="line \${line.role}"><b>\${line.role === "agent" ? "Agent" : line.role === "user" ? "You" : "Yoo"}</b>\${escape(line.text)}</p>\`).join("")
-        : \`<p class="line"><b>Yoo</b>\${callId ? "Speak or type to begin." : "Pick a buddy, then press Call. This panel sits beside your agent chat."}</p>\`;
+        : \`<p class="line"><b>Yoo</b>\${callId ? "Speak or type to begin." : "Pick a companion, then press Call. This panel sits beside your agent chat."}</p>\`;
       log.scrollTop = log.scrollHeight;
       if (window.speechSynthesis && callId) {
         for (const line of captions) {
@@ -551,6 +579,12 @@ class YooPanel {
     document.getElementById("call").onclick = () => {
       window.speechSynthesis?.cancel();
       setTalking(false);
+      if (!session?.agent) {
+        connecting = true;
+        render();
+        vscode.postMessage({ type: "command", command: "yoo.connect" });
+        return;
+      }
       ui({ op: "start" });
       if (Speech) setMic(true);
     };

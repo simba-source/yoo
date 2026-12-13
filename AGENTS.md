@@ -2,7 +2,7 @@
 
 When a user pastes `https://github.com/simba-source/yoo` (or a clone path) and says **add this Yoo companion to my IDE** — or asks you to **add / install / set up Yoo**, or says **make it happen** — **you execute the setup yourself**. Do not deliver a runbook. Do not tell the user to run `pnpm`, `host`, or install commands. Run them in the agent shell.
 
-Only stop for steps that truly need a human: microphone permission, Copilot sign-in, or a single IDE reload if the CLI cannot reload the window.
+Only stop for steps that truly need a human: microphone permission, IDE chat sign-in, or a single IDE reload if the CLI cannot reload the window.
 
 **Product face:** the **Yoo Call webview** in VS Code/Cursor (activity bar **and** auxiliary/secondary sidebar beside Agents) — not the standalone browser page on `:7420`. Prefer **Yoo: Open Beside Agents**.
 
@@ -34,11 +34,11 @@ Flags agents may use:
 5. **Attach** with `yoo_connect` **without** a pairing code once the Yoo Call panel owns the UI. Legacy codes still work if supplied.
 6. **Call** — ask the user to press **Call** in the panel (mic/UI gesture). Then loop `yoo_listen` → `yoo_set_state` as needed → `yoo_speak` / `yoo_ask`. Follow `.cursor/rules/yoo-call.mdc`.
 
-Hard truth: MCP tools are agent-invoked. You talk back while this agent turn is active and you keep calling the tools. For a fuller hands-free Copilot loop, use the VS Code adapter (**Yoo: Connect**). Copilot is not required for the basic Call UI or MCP path.
+Hard truth: MCP tools are agent-invoked. You talk back while this agent turn is active and you keep calling the tools. The Call panel’s **Call** button asks the Cursor agent chat to `yoo_connect` with an empty code. A language-model host is optional and is not the Cursor path.
 
-## VS Code / Copilot
+## VS Code
 
-Same: run `pnpm yoo:install`. Open/focus **Yoo: Open Beside Agents** in the Extension Development Host (auto-open is attempted). Optional **Yoo: Connect** (Copilot) → Call. No pairing code when the panel is open.
+Same: run `pnpm yoo:install`. Open/focus **Yoo: Open Beside Agents** in the Extension Development Host (auto-open is attempted). **Call** attaches without a pairing code when the panel is open.
 
 ## What you must not do
 

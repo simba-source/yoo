@@ -321,3 +321,51 @@ test("commands are opt-in, require trust and explicit selections, auto-attach an
     { close: true },
   ]);
 });
+
+test("cursor connect asks the agent chat and does not require a pairing code", async t => {
+  const f = fixture();
+  const api = f.vscode;
+  const commands = {};
+  const events = [];
+  const status = { show() {}, hide() {}, text: "", tooltip: "", command: "" };
+  api.StatusBarAlignment = { Left: 1 };
+  api.window.createStatusBarItem = () => status;
+  api.window.registerWebviewViewProvider = () => ({ dispose() {} });
+  api.window.showInformationMessage = async message => { events.push({ info: message }); };
+  api.window.showWarningMessage = async () => {};
+  api.window.showErrorMessage = async () => {};
+  api.window.showQuickPick = async () => { throw new Error("no picker"); };
+  api.window.showInputBox = async () => { throw new Error("no pairing code"); };
+  api.workspace.onDidChangeWorkspaceFolders = () => {};
+  api.Uri = { joinPath: () => ({}) };
+  api.commands = {
+    registerCommand: (name, command) => { commands[name] = command; },
+    executeCommand: async (name, arg) => {
+      events.push({ execute: name, arg });
+      if (name === "yoo.panel.aux.focus" || name === "workbench.action.focusAuxiliaryBar") {
+        throw new Error("aux unavailable in test");
+      }
+    },
+  };
+  api.lm = { selectChatModels: async selector => { events.push(selector || {}); return []; } };
+  class FakeBridge {
+    session = { callId: null, agent: null };
+    async ensureOpen() { events.push({ open: true }); return this.session; }
+    async attach() { throw new Error("attach should not run"); }
+    async send() { throw new Error("send should not run"); }
+    async close() {}
+  }
+  const disconnect = register({ subscriptions: [], extensionPath: path.resolve(__dirname, "..") }, api, async () => {
+    throw new Error("legacy pair should not run");
+  }, f.resolve, FakeBridge);
+  t.after(disconnect);
+  await commands["yoo.connect"]();
+  const created = events.find(event => event.execute === "composer.createNew");
+  assert.ok(created, "composer.createNew");
+  assert.equal(created.arg.autoSubmit, true);
+  assert.match(created.arg.partialState.text, /yoo_connect/);
+  assert.match(created.arg.partialState.text, /empty code/);
+  assert.equal(events.some(event => event.attach), false);
+  assert.equal(events.some(event => event.info), false);
+  assert.deepEqual(events.filter(event => event.vendor), [{ vendor: "copilot" }]);
+});

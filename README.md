@@ -1,6 +1,6 @@
 # Yoo
 
-Talk to your coding agent **inside the IDE**. Yoo is the Call panel on the **right**, beside Agents, with a desk avatar (Pip, Nori, Mochi, or Dot), captions, and mute — driven by your existing agent (Copilot adapter or MCP). **No separate API key.**
+Talk to your coding agent **inside the IDE**. Yoo is the Call panel on the **right**, beside Agents, with a still companion (Owl, Bear, Fox, Otter, Capy, or Bot), captions, and mute — driven by the Cursor agent chat or an IDE chat model. **No separate API key.**
 
 ## Add this companion
 
@@ -16,14 +16,14 @@ The agent installs it and opens **Yoo: Open Beside Agents**. The extension start
 
 1. The panel sits in the auxiliary bar beside Agents. The activity-bar **Yoo** icon opens the same Call view.
 2. Choose **Pip**, **Nori**, **Mochi**, or **Dot**. **Upload** a PNG, JPEG, or WebP if you want a still. **Generate** keeps a prompt on this machine — this install has no image model, and a prompt that names one buddy selects that existing character.
-3. Open a **trusted** local folder. **Connect agent** (Copilot in VS Code), **or** in Cursor ask the agent to call `yoo_connect` (no pairing code while the panel is open).
+3. Open a **trusted** local folder. Press **Call** in the panel. In Cursor that asks the agent chat to `yoo_connect` with an empty code. No pairing code while the panel is open.
 4. Press **Call**. Use mute, interrupt, hang up, and the caption log.
 
 Commands: **Yoo: Open Panel**, **Yoo: Start Call**, **Yoo: Hang Up**, **Yoo: Connect**, **Yoo: Disconnect**.
 
-[Detailed VS Code / Copilot notes](docs/vscode.md) · [Demo](docs/demo-script.md)
+[Detailed IDE notes](docs/vscode.md) · [Demo](docs/demo-script.md)
 
-**Chat** sends text to a selected Copilot model via `vscode.lm`. It does not control an existing Copilot Chat thread. **Coding** adds tools for sharing the active file and applying a small, exact replacement. You review each action in VS Code. Auto Save must be off for edits.
+**Chat** sends text to a selected IDE chat model via `vscode.lm` when the editor exposes one. It does not control an existing Cursor agent thread. **Coding** adds tools for sharing the active file and applying a small, exact replacement. You review each action in the IDE. Auto Save must be off for edits.
 
 ## Cursor + MCP
 
@@ -49,11 +49,11 @@ Or merge manually (forward slashes work on Windows):
 
 ### Two-way call in Cursor
 
-1. Open **Yoo: Open Beside Agents** and pick a desk buddy.
-2. Ask the agent to call `yoo_connect` (no code; panel must be open). Legacy pairing codes still work if you pass one.
-3. Press **Call**, then ask the agent to loop `yoo_listen` → `yoo_speak` / `yoo_ask`, with `yoo_set_state` as needed.
+1. Open **Yoo: Open Beside Agents** and pick a companion (Owl, Bear, Fox, Otter, Capy, or Bot).
+2. Press **Call**. The panel asks the agent chat to `yoo_connect` with an empty code. Legacy pairing codes still work if you pass one.
+3. The agent loops `yoo_listen` → `yoo_speak` / `yoo_ask`, with `yoo_set_state` as needed.
 
-**Honest limit:** MCP tools are agent-invoked. The agent replies while you are in an agent turn. For a fuller hands-free Copilot loop, use **Yoo: Connect** in VS Code. See [protocol](docs/protocol.md) and [roadmap](docs/ROADMAP.md).
+**Honest limit:** MCP tools are agent-invoked. The agent replies while you are in an agent turn. See [protocol](docs/protocol.md) and [roadmap](docs/ROADMAP.md).
 
 ## What is not the product face
 
@@ -69,8 +69,8 @@ Or merge manually (forward slashes work on Windows):
 
 - **Sidebar can’t connect:** run **Yoo: Open Beside Agents** again. The panel starts the runtime. `/health` should report protocol `2`.
 - **UI busy:** close the other Yoo sidebar or debug browser tab that owns the call UI.
-- **No agent:** **Yoo: Connect** (Copilot) or `yoo_connect` from the Cursor agent with the panel open.
-- **No answer:** check IDE approvals, Copilot sign-in, or that the MCP agent is still looping listen/speak.
+- **No agent:** press **Call** or **Connect agent** in the panel so this chat runs `yoo_connect` with an empty code.
+- **No answer:** check IDE approvals, or that the agent is still looping listen/speak.
 
 ## Develop
 

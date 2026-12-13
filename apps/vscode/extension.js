@@ -48,7 +48,7 @@ function readTheme(vscode) {
 
 /**
  * Register the Yoo sidebar (activity bar + auxiliary/secondary sidebar), call commands,
- * and optional Copilot host session. Pairing codes are not required when the panel owns /ui.
+ * and an optional IDE chat-model host. Pairing codes are not required when the panel owns /ui.
  */
 function register(context, vscode, connectHost = pair, resolve = realpath, Bridge = PanelBridge) {
   const { window, workspace, commands } = vscode;
@@ -95,7 +95,7 @@ function register(context, vscode, connectHost = pair, resolve = realpath, Bridg
     try {
       await bridge.ensureOpen();
     } catch (error) {
-      // Soft status only — never instruct the user to run pnpm / never Copilot here.
+      // Soft status only — never instruct the user to run pnpm.
       void window.showWarningMessage(error.message || "Yoo runtime unavailable. Reopen the Call panel.");
     }
   }
@@ -113,7 +113,7 @@ function register(context, vscode, connectHost = pair, resolve = realpath, Bridg
     await openBesideAgents();
     if (!bridge.session?.agent) {
       return window.showInformationMessage(
-        "Connect an agent first: ask the Cursor agent to yoo_connect, or use Yoo: Connect (Copilot) in VS Code.",
+        "Connect the agent chat first. Press Call in the Yoo panel, or ask this chat to call yoo_connect with an empty code.",
       );
     }
     if (bridge.session.callId) return;
@@ -126,9 +126,33 @@ function register(context, vscode, connectHost = pair, resolve = realpath, Bridg
     await bridge.send({ op: "hangup", callId });
   }
 
+  /** Ask the open IDE agent chat to attach. No pairing code. */
+  const agentPrompt = "The Yoo Call panel is open beside Agents and owns the local call UI. " +
+    "Call the yoo_connect tool with an empty code (no pairing code). " +
+    "Then keep the call going with yoo_listen, yoo_set_state while you work, and yoo_speak to answer.";
+
+  async function openAgentChat() {
+    const payload = {
+      partialState: { text: agentPrompt, richText: agentPrompt, unifiedMode: "agent" },
+      autoSubmit: true,
+      openInNewTab: true,
+    };
+    try {
+      await commands.executeCommand("composer.createNew", payload);
+      return "composer.createNew";
+    } catch { /* older IDE builds */ }
+    try {
+      await commands.executeCommand("workbench.action.chat.open", { query: agentPrompt });
+      return "workbench.action.chat.open";
+    } catch {
+      return "";
+    }
+  }
+
   async function connect() {
-    if (pending || session) {
-      return window.showInformationMessage("Yoo: Disconnect before pairing again.");
+    if (pending) return;
+    if (session) {
+      return window.showInformationMessage("Yoo: Disconnect before connecting again.");
     }
     const folders = workspace.workspaceFolders?.filter(f => local(f.uri));
     if (!workspace.isTrusted || vscode.env.remoteName || !folders?.length) {
@@ -139,6 +163,27 @@ function register(context, vscode, connectHost = pair, resolve = realpath, Bridg
     let failure = "Yoo could not open this local workspace.";
     try {
       await openBesideAgents();
+      let models = [];
+      try {
+        models = await vscode.lm.selectChatModels({ vendor: "copilot" });
+      } catch {
+        models = [];
+      }
+      if (!models.length) {
+        try { models = await vscode.lm.selectChatModels(); } catch { models = []; }
+      }
+      if (pending !== attempt) return;
+      // Cursor has no in-extension chat model. The panel already owns /ui, so the
+      // agent chat can attach with an empty yoo_connect. Do not ask for a code.
+      if (!models.length) {
+        const opened = await openAgentChat();
+        if (!opened && pending === attempt) {
+          void window.showInformationMessage(
+            "Yoo is ready beside Agents. Ask this chat to call yoo_connect with an empty code.",
+          );
+        }
+        return;
+      }
       const picked = await window.showQuickPick(
         folders.map(folder => ({ label: folder.name, description: folder.uri.fsPath, folder })),
         { title: "Yoo: Select a trusted folder", placeHolder: "Yoo will see the folder name" },
@@ -148,30 +193,17 @@ function register(context, vscode, connectHost = pair, resolve = realpath, Bridg
       const root = await resolve(folder.uri.fsPath);
       if (!trusted(vscode, folder) || pending !== attempt) return;
       const choice = await window.showQuickPick([
-        { label: "Chat", mode: "chat", detail: "Send call text to Copilot. No editor tools." },
+        { label: "Chat", mode: "chat", detail: "Send call text to the selected chat model. No editor tools." },
         { label: "Coding", mode: "code", detail: "Ask before sharing the current file and again for a reviewed editor edit." },
-      ], { title: "Yoo: Choose how Copilot can help" });
+      ], { title: "Yoo: Choose how the chat model can help" });
       if (!choice || pending !== attempt) return;
       const { mode } = choice;
 
-      // Copilot is optional — Cursor/MCP path does not need it. Only prompt when this command is used.
-      let models = [];
-      try {
-        models = await vscode.lm.selectChatModels({ vendor: "copilot" });
-      } catch {
-        models = [];
-      }
-      if (pending !== attempt) return;
-      if (!models.length) {
-        return window.showInformationMessage(
-          "No Copilot model available. In Cursor, keep this panel open and ask the agent to call yoo_connect — Call UI works without Copilot.",
-        );
-      }
       const selected = await window.showQuickPick(
         models.map(model => ({ label: model.name, description: model.id, model })),
-        { title: "Yoo: Choose a Copilot model", placeHolder: mode === "code"
-          ? "Choose a model that supports tool calls. Copilot usage limits apply."
-          : "Copilot usage limits apply." },
+        { title: "Yoo: Choose a chat model", placeHolder: mode === "code"
+          ? "Choose a model that supports tool calls."
+          : "The model answers the call. It does not replace the agent chat." },
       );
       if (!selected || pending !== attempt) return;
 

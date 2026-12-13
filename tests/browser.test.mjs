@@ -114,7 +114,7 @@ test("browser final → paired VS Code adapter → model double → captions, pl
   assert.deepEqual(prompts[1].slice(-3), [{ user: "first" }, { assistant: "Heard first" }, { user: "second" }]);
   await page.evaluate(() => window.say("fail"));
   await page.locator(".line.user").filter({ hasText: "fail" }).waitFor();
-  await page.getByText(/Copilot could not finish/).waitFor();
+  await page.getByText(/The agent could not finish/).waitFor();
   await page.evaluate(() => window.say("hold"));
   await page.locator(".line.user").filter({ hasText: "hold" }).waitFor();
   await page.locator('[data-state="thinking"]').waitFor();

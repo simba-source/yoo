@@ -163,7 +163,7 @@ class Session {
     } catch {
       if (signal.aborted) return;
       try {
-        await send({ op: "fail", message: "Copilot could not finish. Check model access, quota and tool support." });
+        await send({ op: "fail", message: "The agent could not finish. Check model access, quota and tool support." });
       } catch { /* send handles stale turns and transport failure. */ }
     }
   }

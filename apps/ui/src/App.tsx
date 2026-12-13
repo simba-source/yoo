@@ -153,7 +153,7 @@ export function App() {
   };
   const working = view?.state === "typing" || view?.state === "mousing";
   const state = talking && !working ? "speaking" : view?.state ?? "idle";
-  const mode = agent?.mode === "mcp" ? "MCP" : `Copilot · ${agent?.mode}`;
+  const mode = agent?.mode === "mcp" ? "Cursor agent" : `Chat · ${agent?.mode}`;
   const support = speechRecognitionSupported();
 
   return <div className="shell debug">
