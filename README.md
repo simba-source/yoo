@@ -35,6 +35,8 @@ Commands: **Yoo: Open Panel**, **Yoo: Start Call**, **Yoo: Hang Up**, **Yoo: Con
 
 Yoo’s MCP server lets the coding agent drive presence (`yoo_listen`, `yoo_speak`, `yoo_set_state`, …) while the **sidebar** is the call surface. The server ships loop **instructions** so the agent keeps the call alive unprompted, and `yoo_listen` waits for you to press **Call** instead of failing when idle.
 
+**VS Code Copilot chat:** this repo ships [`.vscode/mcp.json`](.vscode/mcp.json) — open the cloned folder in VS Code and Copilot chat discovers the Yoo server itself (after `pnpm yoo:install` builds it). Approve the trust prompt once.
+
 **Fastest:** paste `https://github.com/simba-source/yoo` and say **add this Yoo companion to my IDE.** Agents must run setup themselves — see [AGENTS.md](AGENTS.md).
 
 ```sh

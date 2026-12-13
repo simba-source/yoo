@@ -12,6 +12,7 @@ src-tauri/target/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+!.vscode/mcp.json
 coverage/
 *.tsbuildinfo
 .yoo/

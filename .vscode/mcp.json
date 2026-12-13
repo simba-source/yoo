@@ -1,0 +1,11 @@
+{
+  // VS Code Copilot chat auto-discovers this workspace MCP server when the folder
+  // is opened (trust prompt on first use). Requires a build: pnpm yoo:install does it.
+  "servers": {
+    "yoo": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${workspaceFolder}/apps/mcp/dist/index.js"]
+    }
+  }
+}
