@@ -1,5 +1,5 @@
 # Yoo one-line installer for Windows.
-#   powershell -ExecutionPolicy Bypass -Command "iwr -UseBasicParsing https://raw.githubusercontent.com/simba-source/yoo/main/install.ps1 | iex"
+#   iwr -UseBasicParsing https://raw.githubusercontent.com/simba-source/yoo/main/install.ps1 | iex
 $ErrorActionPreference = "Stop"
 
 function Refresh-Path {

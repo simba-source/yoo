@@ -7,7 +7,7 @@ Talk to your coding agent **inside the IDE**. Yoo is the Call panel on the **rig
 **Windows, one line (PowerShell):**
 
 ```powershell
-powershell -ExecutionPolicy Bypass -Command "iwr -UseBasicParsing https://raw.githubusercontent.com/simba-source/yoo/main/install.ps1 | iex"
+iwr -UseBasicParsing https://raw.githubusercontent.com/simba-source/yoo/main/install.ps1 | iex
 ```
 
 It installs git/Node/pnpm if missing, clones to `%USERPROFILE%\yoo`, builds, installs the extension into VS Code (or Cursor), starts the runtime, and opens the folder. Reload the window, then click **Call to Agent** in the status bar.
