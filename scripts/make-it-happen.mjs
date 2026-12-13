@@ -298,7 +298,11 @@ async function launchHost() {
     return null;
   }
   writeAutoOpenMarker();
-  const ide = (await whichIde()) ?? "cursor";
+  const ide = await whichIde();
+  if (!ide) {
+    log("no cursor/code CLI on PATH — skipping IDE host launch");
+    return null;
+  }
   const hostArgs = [
     "--new-window",
     `--extensionDevelopmentPath=${extensionDir}`,
@@ -314,8 +318,17 @@ async function launchHost() {
     windowsHide: false,
   });
   child.unref();
-  log(`IDE host spawned pid=${child.pid} (YOO_AUTO_OPEN=1)`);
-  return { ide, pid: child.pid };
+  // A missing or failing CLI must degrade to the printed fallback, never crash.
+  return await new Promise(resolvePromise => {
+    child.once("error", error => {
+      log(`could not start ${ide}: ${error.code ?? error.message}`);
+      resolvePromise(null);
+    });
+    child.once("spawn", () => {
+      log(`IDE host spawned pid=${child.pid} (YOO_AUTO_OPEN=1)`);
+      resolvePromise({ ide, pid: child.pid });
+    });
+  });
 }
 
 async function main() {
