@@ -85,6 +85,6 @@
     ]
   },
   "scripts": {
-    "test": "node --test test/adapter.test.cjs test/host.test.cjs test/bridge.test.cjs test/runtime.test.cjs test/buddy.test.cjs"
+    "test": "node --test test/adapter.test.cjs test/host.test.cjs test/bridge.test.cjs test/runtime.test.cjs test/buddy.test.cjs test/mic.test.cjs"
   }
 }

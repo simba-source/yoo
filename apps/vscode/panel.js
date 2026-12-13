@@ -4,6 +4,7 @@ const { randomUUID } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const buddy = require("./buddy");
+const { startHostListen } = require("./host-listen");
 
 function escapeHtml(value) {
   return String(value)
@@ -15,12 +16,65 @@ function escapeHtml(value) {
 
 /** Compact call-mode webview for the Yoo sidebar (primary + auxiliary). */
 class YooPanel {
-  constructor(context, vscode, bridge) {
+  constructor(context, vscode, bridge, listen = startHostListen) {
     this.context = context;
     this.vscode = vscode;
     this.bridge = bridge;
+    this.listen = listen;
     this.views = new Set();
     this.mic = false;
+    this.hostStop = null;
+  }
+
+  endHostListen() {
+    this.hostStop?.();
+    this.hostStop = null;
+  }
+
+  /** One recognizer for every Call view. Final text is a runtime turn (`yoo_listen`). */
+  beginHostListen() {
+    this.endHostListen();
+    let open = true;
+    let timer;
+    const finish = () => {
+      open = false;
+      clearTimeout(timer);
+      this.hostStop = null;
+    };
+    const handle = this.listen({
+      onReady: () => {
+        if (!open) return;
+        clearTimeout(timer);
+        this.post({ type: "mic-state", live: true });
+      },
+      onError: (reason) => {
+        if (!open) return;
+        finish();
+        this.post({ type: "mic-state", live: false, reason: reason || "Microphone is blocked." });
+      },
+      onFinal: (text) => {
+        if (!open) return;
+        const callId = this.bridge.session?.callId;
+        const spoken = typeof text === "string" ? text.trim() : "";
+        if (!callId || !spoken) return;
+        void this.bridge.send({
+          op: "final", callId, id: randomUUID(), text: spoken.slice(0, 4000),
+        }).catch((error) => {
+          this.showStatus(error.message || "Could not send speech.");
+        });
+      },
+    });
+    timer = setTimeout(() => {
+      if (!open) return;
+      finish();
+      try { handle.stop(); } catch { /* already stopped */ }
+      this.post({ type: "mic-state", live: false, reason: "Microphone did not start." });
+    }, 8000);
+    this.hostStop = () => {
+      if (!open) return;
+      finish();
+      handle.stop();
+    };
   }
 
   resolveWebviewView(webviewView) {
@@ -34,7 +88,10 @@ class YooPanel {
     webview.onDidReceiveMessage(message => void this.onMessage(message));
     webviewView.onDidDispose(() => {
       this.views.delete(webviewView);
-      if (this.views.size === 0) void this.bridge.close();
+      if (this.views.size === 0) {
+        this.endHostListen();
+        void this.bridge.close();
+      }
     });
     void this.bridge.ensureOpen().catch(error => {
       this.post({ type: "status", text: error.message || "Yoo runtime unavailable. Reopen this panel." });
@@ -70,7 +127,12 @@ class YooPanel {
         return;
       }
       if (message?.type === "mic") {
-        this.mic = Boolean(message.enabled);
+        const host = Boolean(message.enabled) && message.capture === "host";
+        const wasHost = Boolean(this.hostStop);
+        this.mic = host;
+        if (host) this.beginHostListen();
+        else this.endHostListen();
+        if (!host && wasHost && !message.enabled) this.post({ type: "mic-state", live: false });
         return;
       }
     } catch (error) {
@@ -86,6 +148,7 @@ class YooPanel {
       `img-src ${webview.cspSource} data:`,
     ].join("; ");
     const buddySource = readFileSync(join(__dirname, "buddy.js"), "utf8").replace(/<\/(script)/gi, "<\\/$1");
+    const micSource = readFileSync(join(__dirname, "mic-client.js"), "utf8").replace(/<\/(script)/gi, "<\\/$1");
     const buddyCss = readFileSync(join(__dirname, "media", "buddy.css"), "utf8");
     const stills = {};
     for (const option of buddy.BUDDIES) {
@@ -287,7 +350,7 @@ class YooPanel {
     <button class="secondary" id="connect">Connect agent</button>
   </div>
   <div class="row hidden" id="incall">
-    <button class="secondary" id="mute">Mute</button>
+    <button class="secondary" id="mute" aria-pressed="false">Unmute</button>
     <button class="secondary" id="interrupt">Interrupt</button>
     <button class="danger" id="hangup">Hang up</button>
   </div>
@@ -298,6 +361,7 @@ class YooPanel {
   </form>
   <p class="warn" id="warn"></p>
   <script>${buddySource}</script>
+  <script>${micSource}</script>
   <script>
     const vscode = acquireVsCodeApi();
     const YooBuddy = window.YooBuddy;
@@ -330,33 +394,24 @@ class YooPanel {
     const muteBtn = document.getElementById("mute");
     let session = null;
     let connecting = false;
-    let mic = false;
-    let recognition = null;
-    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     const spoken = new Set();
+    const SpeechCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    const yooMic = window.YooMic.createPanelMic({
+      post: (message) => vscode.postMessage(message),
+      button: muteBtn,
+      warn,
+      speechCtor: typeof SpeechCtor === "function" ? SpeechCtor : null,
+      getUserMedia: (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function")
+        ? (constraints) => navigator.mediaDevices.getUserMedia(constraints)
+        : null,
+      uuid: () => {
+        if (window.crypto && typeof crypto.randomUUID === "function") return crypto.randomUUID();
+        const tail = Math.random().toString(16).slice(2).padEnd(12, "0").slice(0, 12);
+        return "00000000-0000-4000-8000-" + tail;
+      },
+    });
 
     function ui(event) { vscode.postMessage({ type: "ui", event }); }
-    function setMic(on) {
-      mic = on;
-      muteBtn.textContent = mic ? "Mute" : "Unmute";
-      vscode.postMessage({ type: "mic", enabled: mic });
-      if (!Speech) return;
-      if (!mic) { recognition?.stop(); recognition = null; return; }
-      recognition = new Speech();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.onresult = (ev) => {
-        let finalText = "";
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const r = ev.results[i];
-          if (r.isFinal) finalText += r[0].transcript;
-        }
-        const text = finalText.trim();
-        if (text && session?.callId) ui({ op: "final", callId: session.callId, id: crypto.randomUUID(), text });
-      };
-      recognition.onerror = () => { mic = false; muteBtn.textContent = "Unmute"; };
-      try { recognition.start(); } catch {}
-    }
 
     function escape(text) {
       return String(text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -471,7 +526,6 @@ class YooPanel {
       if (agent && connecting && !callId) {
         connecting = false;
         ui({ op: "start" });
-        if (Speech) setMic(true);
       } else if (agent) connecting = false;
       const kind = !agent ? "" : agent.mode === "mcp" ? "Cursor agent" : agent.mode === "code" ? "Coding" : "Chat";
       if (!session) {
@@ -500,7 +554,7 @@ class YooPanel {
       precall.classList.toggle("hidden", !!callId);
       incall.classList.toggle("hidden", !callId);
       compose.classList.toggle("hidden", !callId);
-      warn.textContent = session?.notice || "";
+      warn.textContent = session?.notice || yooMic.blockedReason();
       const captions = session?.captions || [];
       log.innerHTML = captions.length
         ? captions.map(line => \`<p class="line \${line.role}"><b>\${line.role === "agent" ? "Agent" : line.role === "user" ? "You" : "Yoo"}</b>\${escape(line.text)}</p>\`).join("")
@@ -517,7 +571,8 @@ class YooPanel {
           window.speechSynthesis.speak(u);
         }
       }
-      if (!callId) { spoken.clear(); setMic(false); window.speechSynthesis?.cancel(); }
+      if (!callId) { spoken.clear(); window.speechSynthesis?.cancel(); }
+      yooMic.noteCall(callId || null);
     }
 
     document.getElementById("choices").addEventListener("click", (ev) => {
@@ -586,10 +641,10 @@ class YooPanel {
         return;
       }
       ui({ op: "start" });
-      if (Speech) setMic(true);
     };
     document.getElementById("connect").onclick = () => vscode.postMessage({ type: "command", command: "yoo.connect" });
     document.getElementById("hangup").onclick = () => {
+      yooMic.mute();
       if (session?.callId) ui({ op: "hangup", callId: session.callId });
     };
     document.getElementById("interrupt").onclick = () => {
@@ -597,7 +652,7 @@ class YooPanel {
       setTalking(false);
       if (session?.callId) ui({ op: "cancel", callId: session.callId });
     };
-    muteBtn.onclick = () => setMic(!mic);
+    muteBtn.onclick = () => { void yooMic.toggle(); };
     compose.onsubmit = (ev) => {
       ev.preventDefault();
       const input = document.getElementById("typed");
@@ -609,7 +664,8 @@ class YooPanel {
     window.addEventListener("message", (ev) => {
       const msg = ev.data;
       if (msg?.type === "session") { session = msg.session; render(); }
-      if (msg?.type === "status") { warn.textContent = msg.text || ""; }
+      if (msg?.type === "mic-state") yooMic.onHostState(msg);
+      if (msg?.type === "status") { warn.textContent = msg.text || yooMic.blockedReason(); }
     });
     paintBuddy();
     renderCustoms();

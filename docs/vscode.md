@@ -29,7 +29,7 @@ Same as before: **Share Once** and **Apply Once** modals; Auto Save must be off;
 ## Data
 
 - The sidebar talks to `http://127.0.0.1:7420/ui` and `/host` from the extension host (no browser Origin). Pairing codes are optional when the panel owns the UI (`attach`).
-- Captions and presence live in the webview. Device speech synthesis may run in the panel; mic recognition uses the webview’s SpeechRecognition when available.
+- Captions and presence live in the webview. Device speech synthesis may run in the panel. Unmute uses the webview’s SpeechRecognition when the IDE allows the microphone; otherwise Windows speech recognition in the extension host sends the transcript to the runtime for `yoo_listen`. The Mute / Unmute label matches whether capture is actually on.
 - Chat-model path: final transcripts go to the selected model with the last 12 exchanges of context within a call.
 
 ## Offline verification

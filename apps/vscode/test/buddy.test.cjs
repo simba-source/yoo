@@ -75,7 +75,7 @@ test("call panel renders the muse stills instead of cartoon rigs", () => {
   assert.match(html, /img-src https:\/\/webview\.test data:/);
   assert.match(html, /replace\(\/\\\.\[\^\.\]\+\$\//);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 2);
+  assert.equal(scripts.length, 3);
   for (const [index, match] of scripts.entries()) {
     const file = join(tmpdir(), `yoo-panel-check-${index}.js`);
     writeFileSync(file, match[1]);
