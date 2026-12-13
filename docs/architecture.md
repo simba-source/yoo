@@ -11,7 +11,9 @@ The [MCP tool specification](https://modelcontextprotocol.io/specification/2025-
 
 `apps/runtime` owns call state. The **primary Call UI** is `apps/vscode`’s sidebar webview, which claims the UI over `POST /ui` (host-only, no browser Origin). A demoted React debug page remains at `/` for diagnostics and optional WebSocket ownership. `packages/protocol` validates messages with Zod. The UI sends narrow events, not snapshots. A final phrase or typed message gets a client ID for deduplication and an independent server ID for delivery. One paired host gets the oldest unanswered turn until it acknowledges it with a reply or failure. Hangup clears the call; releasing the panel or WebSocket revokes the UI and host.
 
-The app binds IPv4 loopback, checks Host, validates WebSocket Origin for the debug page, rejects browser-origin `/host` and `/ui` calls, disables framing and exposes no cross-origin permissions. Trusted localhost hosts may **`attach`** without a pairing code when a UI is open; legacy one-time codes still work. Subsequent host requests need the in-memory bearer. This assumes a trusted local machine; it is not multi-user isolation.
+The app binds IPv4 loopback, checks Host, validates WebSocket Origin for the debug page, rejects browser-origin `/host` and `/ui` calls, disables framing and exposes no cross-origin permissions. Trusted localhost hosts may **`attach`** without a pairing code when a UI is open; legacy one-time codes still work. Subsequent host requests need the in-memory bearer. This assumes a trusted local machine; it is not multi-user isolation. On shared machines `YOO_REQUIRE_TOKEN=1` adds a per-install token file (`~/.yoo/runtime.token`, mode `0600`) that every `/host`, `/ui` and `/transcripts` call must repeat; the MCP server and extension read it automatically.
+
+Calls are also transcribed locally: each caption appends to `~/.yoo/transcripts/<callId>.jsonl` (best effort — a full disk never drops a turn), readable only by the paired bearer via `POST /transcripts`. `YOO_TRANSCRIPTS=0` disables recording.
 
 ## Face and voice
 

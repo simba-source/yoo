@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const { join } = require("node:path");
-const { createPanelMic } = require("../mic-client");
+const { createPanelMic, matchWakePhrase } = require("../mic-client");
 const { startHostListen, powershellPath } = require("../host-listen");
 const { YooPanel } = require("../panel");
 
@@ -198,6 +198,90 @@ test("panel forwards a host transcript as a final turn and mute stops listening"
   assert.deepEqual(posted.at(-1), { type: "mic-state", live: false });
   listener.onFinal("after mute");
   assert.equal(sent.length, 1);
+});
+
+test("wake phrase matches only at the start and returns the remainder", () => {
+  assert.equal(matchWakePhrase("hey yoo"), "");
+  assert.equal(matchWakePhrase("  Hey Yoo!  "), "");
+  assert.equal(matchWakePhrase("Hey Yoo, ship the fix"), "ship the fix");
+  assert.equal(matchWakePhrase("okay yoo what changed"), "what changed");
+  assert.equal(matchWakePhrase("say hey yoo later"), null);
+  assert.equal(matchWakePhrase("hey yoodle"), null);
+  assert.equal(matchWakePhrase(""), null);
+  assert.equal(matchWakePhrase("computer, open the pod bay doors", ["computer"]), "open the pod bay doors");
+});
+
+test("hands-free wake starts only on the phrase, stops in call, resumes after hangup", async () => {
+  const posts = [];
+  const wakes = [];
+  const mute = button();
+  class Speech {
+    start() { Speech.current = this; }
+    abort() { this.aborted = true; }
+  }
+  const mic = createPanelMic({
+    post: (message) => posts.push(message),
+    button: mute,
+    warn: { textContent: "" },
+    speechCtor: Speech,
+    getUserMedia: null,
+    uuid: () => "44444444-4444-4444-8444-444444444444",
+    wake: { onWake: (remainder) => wakes.push(remainder) },
+  });
+  assert.equal(mic.snapshot().wake, false);
+  assert.equal(mic.setWake(true), true);
+  const first = Speech.current;
+  assert.ok(first, "wake recognizer started");
+  assert.equal(mic.snapshot().wake, true);
+  first.onresult({ resultIndex: 0, results: { length: 1, 0: { isFinal: true, 0: { transcript: "unrelated chatter" } } } });
+  assert.equal(wakes.length, 0);
+  first.onresult({ resultIndex: 0, results: { length: 1, 0: { isFinal: true, 0: { transcript: "Hey Yoo, fix the flaky test" } } } });
+  assert.deepEqual(wakes, ["fix the flaky test"]);
+  assert.equal(first.aborted, true, "wake capture stops once the phrase lands");
+  // A call starts: wake stays out of the way of the call mic.
+  mic.noteCall(CALL);
+  await flush();
+  assert.equal(mic.snapshot().live, true, "call mic takes over");
+  assert.equal(mic.snapshot().wake, false);
+  // Hang up: wake listening resumes without a toggle.
+  mic.noteCall(null);
+  await flush();
+  assert.equal(mic.snapshot().wake, true);
+  assert.ok(Speech.current && Speech.current !== first);
+  // Disabling stops the recognizer.
+  assert.equal(mic.setWake(false), false);
+  assert.equal(Speech.current.aborted, true);
+  assert.equal(mic.snapshot().wake, false);
+});
+
+test("a blocked hands-free mic turns itself off with a reason", () => {
+  const errors = [];
+  class Speech {
+    start() { Speech.current = this; }
+    abort() { this.aborted = true; }
+  }
+  const mic = createPanelMic({
+    post: () => {},
+    button: button(),
+    warn: { textContent: "" },
+    speechCtor: Speech,
+    getUserMedia: null,
+    uuid: () => "55555555-5555-4555-8555-555555555555",
+    wake: { onWake: () => {}, onError: (reason) => errors.push(reason) },
+  });
+  mic.setWake(true);
+  Speech.current.onerror({ error: "not-allowed" });
+  assert.equal(mic.wakeActive(), false);
+  assert.equal(errors.length, 1);
+  assert.match(mic.blockedReason(), /Hands-free mic blocked/);
+});
+
+test("call panel offers the Hands-free toggle and wake wiring", () => {
+  const html = panelHtml();
+  assert.match(html, /id="wake"/);
+  assert.match(html, /yooMic\.setWake\(/);
+  assert.match(html, /onWake/);
+  assert.match(html, /handsfree/);
 });
 
 test("windows speech host script parses", () => {

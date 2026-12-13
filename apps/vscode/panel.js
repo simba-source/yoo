@@ -190,6 +190,7 @@ class YooPanel {
           const voice = typeof message.voice === "string" ? message.voice.slice(0, 160) : "";
           if (avatarId) void update.call(this.context.globalState, "yoo.avatarId", avatarId);
           void update.call(this.context.globalState, "yoo.voice", voice);
+          void update.call(this.context.globalState, "yoo.handsfree", message.handsfree === true);
         }
         return;
       }
@@ -248,6 +249,7 @@ class YooPanel {
     const saved = {
       avatarId: buddy.BUDDIES.some((option) => option.id === storedAvatar) ? storedAvatar : buddy.DEFAULT_ID,
       voice: typeof storedVoice === "string" ? storedVoice.slice(0, 160) : "",
+      handsfree: this.context.globalState?.get?.("yoo.handsfree") === true,
     };
     const choices = buddy.choiceButtons(Object.fromEntries(
       buddy.BUDDIES.map((option) => [option.id, stills[option.id].desk_idle]),
@@ -380,6 +382,7 @@ class YooPanel {
       <h2>Agent</h2>
       <div id="agents" role="radiogroup" aria-label="Agent"></div>
       <button type="button" class="primary" id="call" disabled>Call to Agent</button>
+      <button type="button" class="ghost" id="wake" aria-pressed="false" title="Listen for &quot;Hey Yoo&quot; while the panel is open">Hands-free</button>
       <p class="hint" id="meta">Starting local runtime…</p>
     </section>
     <div class="row" id="incall">
@@ -418,8 +421,20 @@ class YooPanel {
     let connecting = false;
     let talking = false;
     let hostSpeech = false;
+    let handsfree = SAVED.handsfree === true;
+    let wakeText = "";
     const spoken = new Set();
     const SpeechCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+    function ui(event) { vscode.postMessage({ type: "ui", event }); }
+
+    function sendWakeText() {
+      const callId = session && session.callId;
+      const text = wakeText;
+      wakeText = "";
+      if (callId && text) ui({ op: "final", callId: callId, id: crypto.randomUUID(), text: text });
+    }
+
     const yooMic = window.YooMic.createPanelMic({
       post: (message) => vscode.postMessage(message),
       button: muteBtn,
@@ -433,14 +448,40 @@ class YooPanel {
         const tail = Math.random().toString(16).slice(2).padEnd(12, "0").slice(0, 12);
         return "00000000-0000-4000-8000-" + tail;
       },
+      wake: {
+        onWake: (remainder) => {
+          wakeText = remainder || "";
+          if (session && session.callId) {
+            sendWakeText();
+            return;
+          }
+          if (session && session.agent) {
+            ui({ op: "start" });
+            return;
+          }
+          connecting = true;
+          render();
+          vscode.postMessage({ type: "connect-agent", agentId: selectedAgent });
+        },
+        onError: () => {
+          handsfree = false;
+          paintWake();
+          persist();
+        },
+      },
     });
 
-    function ui(event) { vscode.postMessage({ type: "ui", event }); }
+    const wakeBtn = document.getElementById("wake");
+    function paintWake() {
+      if (!wakeBtn) return;
+      wakeBtn.setAttribute("aria-pressed", handsfree ? "true" : "false");
+      wakeBtn.textContent = handsfree ? "Hands-free on" : "Hands-free";
+    }
 
     function persist() {
-      try { vscode.setState({ avatarId: avatarId, voice: voiceId }); }
+      try { vscode.setState({ avatarId: avatarId, voice: voiceId, handsfree: handsfree }); }
       catch (err) { /* webview state is optional */ }
-      vscode.postMessage({ type: "prefs", avatarId: avatarId, voice: voiceId });
+      vscode.postMessage({ type: "prefs", avatarId: avatarId, voice: voiceId, handsfree: handsfree });
     }
 
     function presenceNow() {
@@ -637,6 +678,7 @@ class YooPanel {
         if (window.speechSynthesis) window.speechSynthesis.cancel();
       }
       yooMic.noteCall(callId || null);
+      if (callId) sendWakeText();
     }
 
     document.getElementById("choices").addEventListener("click", (ev) => {
@@ -667,6 +709,12 @@ class YooPanel {
     };
     muteBtn.onclick = () => {
       void yooMic.toggle().then(() => { applyPresence(); paintBuddy(); });
+    };
+    wakeBtn.onclick = () => {
+      handsfree = !handsfree;
+      handsfree = yooMic.setWake(handsfree);
+      paintWake();
+      persist();
     };
     document.getElementById("compose").onsubmit = (ev) => {
       ev.preventDefault();
@@ -705,6 +753,9 @@ class YooPanel {
     fillVoices();
     renderAgents();
     selectAvatar(avatarId);
+    paintWake();
+    if (handsfree) handsfree = yooMic.setWake(true);
+    paintWake();
     vscode.postMessage({ type: "ready" });
     render();
   </script>

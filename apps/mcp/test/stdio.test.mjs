@@ -37,6 +37,10 @@ test("real MCP stdio → HTTP → WebSocket; only paired host receives queued te
   assert.equal((await tool("call_status")).paired, false);
   // Sidebar/open UI is enough — attach needs no pairing code.
   await tool("connect");
+  // listen waits for the user to press Call instead of failing immediately.
+  const early = await tool("listen", { timeoutMs: 300 });
+  assert.equal(early.timedOut, true);
+  assert.equal(early.noCall, true);
   await ui({ op: "start" });
   await ui({ op: "final", id: randomUUID(), text: "first" });
   assert.deepEqual(await tool("call_status"), { paired: true, inCall: true, state: "listening", pending: 1 });
@@ -50,4 +54,14 @@ test("real MCP stdio → HTTP → WebSocket; only paired host receives queued te
   assert.deepEqual(view.captions.map(line => line.text), ["first", "second", "follow up?", "final answer"]);
   await tool("hangup");
   assert.equal((await tool("call_status")).inCall, false);
+  // The call was transcribed locally; the paired host can read it back.
+  let transcripts = [];
+  for (let i = 0; i < 20 && !transcripts.length; i++) {
+    ({ transcripts } = await tool("transcripts"));
+    if (!transcripts.length) await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(transcripts.length, 1);
+  const { lines } = await tool("transcripts", { callId: transcripts[0].callId });
+  assert.deepEqual(lines.map(line => line.text).slice(1, -1),
+    ["first", "second", "follow up?", "final answer"]);
 });

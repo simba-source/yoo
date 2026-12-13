@@ -21,6 +21,12 @@ landed, and clearly-scoped next steps. It is intentionally honest about limits.
 - **Localhost attach.** Hosts can attach without a pairing code when the Call UI is open.
 - **One-command Cursor install.** `pnpm yoo:install` (make-it-happen) builds, links the extension, writes MCP, starts runtime, and opens the IDE host. `pnpm yoo:install-cursor` remains the MCP-only merge.
 - **Theme inheritance in the sidebar** via `var(--vscode-*)`.
+- **Local call transcripts.** JSONL per call under `~/.yoo/transcripts` (mode `0600`), readable by the paired host over `POST /transcripts` and the `yoo_transcripts` MCP tool. `YOO_TRANSCRIPTS=0` opts out.
+- **Loopback token hardening.** `YOO_REQUIRE_TOKEN=1` requires a per-install token file for every local API — the security-hardening item below, minus the formal threat-model doc.
+- **Hands-free wake phrase.** Optional “Hey Yoo” listening in the Call panel starts the call and forwards the rest of the sentence.
+- **Richer coding tools.** After the reviewed file share: selection and diagnostics sharing, and a diff preview before the Apply modal.
+- **Self-driving MCP loop.** The server ships `instructions`, and `yoo_listen` waits for the user to press Call instead of erroring.
+- **JetBrains client (source).** A JCEF tool-window plugin in `apps/jetbrains` docks the same runtime; Junie/AI Assistant attach over the same MCP server.
 
 ## Theme sync: honest boundaries
 
@@ -34,8 +40,8 @@ landed, and clearly-scoped next steps. It is intentionally honest about limits.
    Still open: an opt-in MuseTalk mouth worker, and a real local image model behind Generate.
 2. **Packaging / one-click launcher.** Prebuilt desktop launcher or a `.vsix` so newcomers skip the
    two-terminal dance.
-3. **Security hardening.** Optional per-session token file for stricter local isolation, tighter
-   CSP review, and a documented threat model for multi-user machines (today assumes a trusted box).
+3. ~~Security hardening.~~ Token-file isolation shipped (`YOO_REQUIRE_TOKEN=1`). Still open:
+   tighter CSP review and a documented threat model for multi-user machines.
 
 ### Medium value
 4. **Better neural voices.** More voices/languages, faster cold start, smaller first download than
@@ -43,14 +49,20 @@ landed, and clearly-scoped next steps. It is intentionally honest about limits.
 5. **Optional lip-sync worker (MuseTalk-style).** An opt-in local worker for stronger mouth sync on
    raster avatars; keep the SVG rig as the zero-dependency default.
 6. **Cross-platform polish.** Verify audio/mic and launcher paths on macOS and Linux beyond CI.
-7. **Marketplace / registry listing.** A path to an MCP registry entry and/or VS Code Marketplace
+7. **JetBrains build & publish.** `apps/jetbrains` is source-complete; add a CI build, verify the
+   JCEF window against a live runtime, and list it.
+8. **Marketplace / registry listing.** A path to an MCP registry entry and/or VS Code Marketplace
    once packaging lands (no publish is done here).
 
 ### Lower value / later
+
 8. **Telemetry-off privacy posture (explicit).** Yoo already sends nothing to analytics; document
    and add a visible "no telemetry" statement and a self-audit checklist.
 9. **Multiple avatars / richer scenes** and per-project presence presets.
 10. **Configurable accent even without an editor** (color picker in the UI) for the browser path.
+11. **Multiple concurrent calls.** Today is deliberately one UI, one paired host, one call. A new
+    localhost attach replaces the previous host. Multi-session would need per-call routing in the
+    runtime, protocol v3, and panel affordances — a redesign, not a patch.
 
 ## Non-goals
 

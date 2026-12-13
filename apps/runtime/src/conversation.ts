@@ -24,7 +24,14 @@ export class Conversation {
   constructor(
     private publish: (view: SessionSnapshot) => void,
     private now = Date.now,
+    /** Best-effort local transcript sink. Never throws into the call path. */
+    private record: (callId: string, role: "user" | "agent" | "system", text: string) => void = () => {},
   ) {}
+
+  /** True when the bearer matches the currently paired host. */
+  authorize(authorization?: string) {
+    return Boolean(this.token) && authorization === `Bearer ${this.token}`;
+  }
 
   /** Snapshot for the IDE panel HTTP poll path. */
   session() {
@@ -47,10 +54,12 @@ export class Conversation {
   }
 
   private line(role: "user" | "agent" | "system", text: string) {
+    if (this.view.callId) this.record(this.view.callId, role, text);
     return [...this.view.captions, { id: randomUUID(), role, text }].slice(-60);
   }
 
   private end(notice: string, detach = false) {
+    if (this.view.callId) this.record(this.view.callId, "system", "Call ended.");
     this.queue = [];
     this.seen.clear();
     this.deadline = 0;
@@ -89,7 +98,9 @@ export class Conversation {
     }
     if (!this.token) return;
     if (event.op === "start" && !this.view.callId) {
-      return this.update({ callId: randomUUID(), state: "listening", notice: "" });
+      const callId = randomUUID();
+      this.record(callId, "system", "Call started.");
+      return this.update({ callId, state: "listening", notice: "" });
     }
     if (!("callId" in event) || event.callId !== this.view.callId) return;
     if (event.op === "hangup") return this.end("Call ended.");

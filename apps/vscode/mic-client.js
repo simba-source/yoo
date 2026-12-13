@@ -22,7 +22,29 @@
     return alt && alt.transcript ? String(alt.transcript) : "";
   }
 
-  function createPanelMic({ post, button, warn, speechCtor, getUserMedia, uuid }) {
+  const DEFAULT_WAKE_PHRASES = ["hey yoo", "hey you", "okay yoo", "ok yoo"];
+
+  /**
+   * Match a spoken wake phrase at the start of a transcript. Returns the remaining
+   * text after the phrase ("" when the phrase stands alone), or null when absent.
+   */
+  function matchWakePhrase(transcript, phrases = DEFAULT_WAKE_PHRASES) {
+    const original = String(transcript || "").trim();
+    const text = original.toLowerCase().replace(/^[.,!?\s]+|[.,!?\s]+$/g, "");
+    for (const phrase of phrases || DEFAULT_WAKE_PHRASES) {
+      const p = String(phrase || "").trim().toLowerCase();
+      if (!p) continue;
+      if (text === p) return "";
+      if (text.startsWith(p) && /^[\s,;:!?]/.test(text.slice(p.length))) {
+        const rest = original.slice(original.toLowerCase().indexOf(p) + p.length)
+          .replace(/^[\s,;:!?]+/, "").trim();
+        return rest.slice(0, 4000);
+      }
+    }
+    return null;
+  }
+
+  function createPanelMic({ post, button, warn, speechCtor, getUserMedia, uuid, wake }) {
     let want = false;
     let live = false;
     let capture = null;
@@ -32,6 +54,9 @@
     let stream = null;
     let token = 0;
     let reason = "";
+    let wakeOn = false;
+    let wakeRec = null;
+    let wakeToken = 0;
 
     function label() {
       button.textContent = live ? "Mute" : "Unmute";
@@ -67,6 +92,77 @@
     function releaseStream() {
       trackStop(stream);
       stream = null;
+    }
+
+    function stopWake() {
+      const rec = wakeRec;
+      wakeRec = null;
+      if (!rec) return;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try { rec.abort(); } catch { /* not started */ }
+    }
+
+    /** Idle listening for "hey yoo" while no call is up. Webview recognition only. */
+    function armWake(mine) {
+      if (!wakeOn || !wake || typeof speechCtor !== "function") return;
+      if (callId || live || hostPending || want || wakeRec) return;
+      let rec;
+      try { rec = new speechCtor(); } catch { return; }
+      wakeRec = rec;
+      rec.continuous = true;
+      rec.interimResults = false;
+      rec.lang = "en-US";
+      rec.onresult = (event) => {
+        if (rec !== wakeRec || !wakeOn || callId || mine !== wakeToken) return;
+        const results = event && event.results;
+        if (!results) return;
+        let finalText = "";
+        const from = event.resultIndex || 0;
+        for (let i = from; i < results.length; i++) {
+          const result = results[i];
+          if (result && result.isFinal) finalText += altText(result);
+        }
+        if (!finalText.trim()) return;
+        const remainder = matchWakePhrase(finalText, wake.phrases);
+        if (remainder === null) return;
+        stopWake();
+        try { wake.onWake(remainder); } catch { /* panel handler must not break the mic */ }
+      };
+      rec.onerror = (event) => {
+        if (rec !== wakeRec) return;
+        const code = event && event.error;
+        if (code === "aborted" || code === "no-speech") return;
+        stopWake();
+        if (mine !== wakeToken || !wakeOn) return;
+        wakeOn = false;
+        setReason("Hands-free mic blocked. Press Hands-free to try again.");
+        if (wake.onError) {
+          try { wake.onError(reason); } catch { /* optional */ }
+        }
+      };
+      rec.onend = () => {
+        if (rec !== wakeRec) return;
+        wakeRec = null;
+        if (wakeOn && !callId && !live && !want && mine === wakeToken) {
+          setTimeout(() => { if (mine === wakeToken) armWake(mine); }, 350);
+        }
+      };
+      try { rec.start(); } catch { wakeRec = null; }
+    }
+
+    function setWake(on) {
+      wakeOn = Boolean(on) && Boolean(wake);
+      const mine = ++wakeToken;
+      if (!wakeOn) {
+        stopWake();
+        if (reason.startsWith("Hands-free")) setReason("");
+        return wakeOn;
+      }
+      setReason("");
+      armWake(mine);
+      return wakeOn;
     }
 
     function requestHost() {
@@ -231,8 +327,13 @@
       const id = next || null;
       if (id === callId) return;
       callId = id;
-      if (!id) void setMic(false);
-      else void setMic(true);
+      if (!id) {
+        void setMic(false);
+        if (wakeOn) armWake(wakeToken);
+      } else {
+        stopWake();
+        void setMic(true);
+      }
     }
 
     label();
@@ -241,10 +342,12 @@
       mute() { return setMic(false); },
       noteCall,
       onHostState,
+      setWake,
+      wakeActive() { return wakeOn; },
       blockedReason() { return reason; },
-      snapshot() { return { live, want, capture, hostPending, callId, reason }; },
+      snapshot() { return { live, want, capture, hostPending, callId, reason, wake: wakeOn && Boolean(wakeRec) }; },
     };
   }
 
-  return { createPanelMic };
+  return { createPanelMic, matchWakePhrase, DEFAULT_WAKE_PHRASES };
 });

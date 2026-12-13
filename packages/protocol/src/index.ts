@@ -68,6 +68,13 @@ export const HostEvent = z.discriminatedUnion("op", [
 ]);
 export type HostEvent = z.infer<typeof HostEvent>;
 
+/** Host-only transcript queries (list saved calls or fetch one). Bearer required. */
+export const TranscriptEvent = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("list") }),
+  z.object({ op: z.literal("get"), callId: z.string().uuid() }),
+]);
+export type TranscriptEvent = z.infer<typeof TranscriptEvent>;
+
 /** HTTP panel channel used by the IDE sidebar (open / poll / close + normal UiEvents). */
 export const PanelEvent = z.union([
   z.object({ op: z.literal("open") }),

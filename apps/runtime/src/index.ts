@@ -1,9 +1,12 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import { HostEvent, PanelEvent, UiEvent } from "@yoo/protocol";
-import { runtimePort, runtimeUrl } from "@yoo/shared";
+import { HostEvent, PanelEvent, TranscriptEvent, UiEvent } from "@yoo/protocol";
+import { dataDir, runtimePort, runtimeUrl } from "@yoo/shared";
 import { Conversation, Rejected } from "./conversation.js";
+import { TranscriptStore } from "./transcripts.js";
 
 const base = runtimeUrl();
 const host = new URL(base).host;
@@ -15,10 +18,37 @@ const types: Record<string, string> = {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 32_768 });
 let owner: WebSocket | undefined;
 let panelOwner = false;
-const calls = new Conversation(session => {
-  if (owner?.readyState === 1) owner.send(JSON.stringify({ session }));
-});
+const transcripts = new TranscriptStore();
+// Local transcripts are on by default; YOO_TRANSCRIPTS=0 disables recording (reads still work).
+const transcribe = process.env.YOO_TRANSCRIPTS !== "0";
+const calls = new Conversation(
+  session => {
+    if (owner?.readyState === 1) owner.send(JSON.stringify({ session }));
+  },
+  Date.now,
+  (callId, role, text) => {
+    if (transcribe) transcripts.record(callId, role, text);
+  },
+);
 setInterval(() => calls.tick(), 500).unref();
+
+/**
+ * Optional stricter local isolation: with YOO_REQUIRE_TOKEN=1 the runtime writes a
+ * per-install token to <dataDir>/runtime.token (mode 0600) and every /host, /ui and
+ * /transcripts call must repeat it as X-Yoo-Token. Local processes (MCP, extension)
+ * read the file; other users on the machine cannot. /health stays open; /ws keeps
+ * its same-origin check so the debug page still works.
+ */
+const apiToken = process.env.YOO_REQUIRE_TOKEN === "1" ? randomBytes(24).toString("hex") : "";
+if (apiToken) {
+  const file = join(dataDir(), "runtime.token");
+  void mkdir(dataDir(), { recursive: true, mode: 0o700 })
+    .then(() => writeFile(file, `${apiToken}\n`, { mode: 0o600 }))
+    .catch(() => console.error("Yoo could not write the runtime token file; token auth is on but unreadable."));
+}
+function tokenOk(req: import("node:http").IncomingMessage) {
+  return !apiToken || req.headers["x-yoo-token"] === apiToken;
+}
 
 function readBody(req: import("node:http").IncomingMessage, limit: number) {
   return (async () => {
@@ -53,7 +83,7 @@ const server = createServer(async (req, res) => {
     return json(403, { error: "origin" });
   }
   if (req.method === "POST" && req.url === "/host") {
-    if (!hostOnly(req)) return json(403, { error: "host_only" });
+    if (!hostOnly(req) || !tokenOk(req)) return json(403, { error: "host_only" });
     try {
       const event = HostEvent.parse(await readBody(req, 98_304));
       return json(200, calls.host(event, req.headers.authorization));
@@ -63,7 +93,7 @@ const server = createServer(async (req, res) => {
   }
   // IDE sidebar panel channel: Node extension claims the Call UI without a browser.
   if (req.method === "POST" && req.url === "/ui") {
-    if (!hostOnly(req)) return json(403, { error: "host_only" });
+    if (!hostOnly(req) || !tokenOk(req)) return json(403, { error: "host_only" });
     try {
       const event = PanelEvent.parse(await readBody(req, 98_304));
       if (event.op === "open") {
@@ -92,6 +122,19 @@ const server = createServer(async (req, res) => {
     }
   }
   if (req.method === "GET" && req.url === "/health") return json(200, { service: "yoo", protocol: 2 });
+  // Saved local call transcripts. Host-only and bearer-gated like /host replies.
+  if (req.method === "POST" && req.url === "/transcripts") {
+    if (!hostOnly(req) || !tokenOk(req)) return json(403, { error: "host_only" });
+    try {
+      const event = TranscriptEvent.parse(await readBody(req, 4_096));
+      if (!calls.authorize(req.headers.authorization)) return json(401, { error: "pair_first" });
+      if (event.op === "list") return json(200, { transcripts: await transcripts.list() });
+      const lines = await transcripts.get(event.callId);
+      return lines ? json(200, { callId: event.callId, lines }) : json(404, { error: "not_found" });
+    } catch (err) {
+      return json(err instanceof Rejected ? err.status : 400, { error: "rejected" });
+    }
+  }
   // Debug/fallback page only. Primary UX is the IDE sidebar panel.
   const path = req.url?.split("?")[0];
   const file = path === "/" ? "index.html"

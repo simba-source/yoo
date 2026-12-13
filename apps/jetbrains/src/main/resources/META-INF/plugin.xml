@@ -1,0 +1,17 @@
+<idea-plugin>
+    <id>dev.yoo.jetbrains</id>
+    <name>Yoo Call</name>
+    <vendor>simba-source</vendor>
+    <description><![CDATA[
+        Call-first avatar companion for your coding agent, inside the IDE.
+        Docks the local Yoo runtime (http://127.0.0.1:7420) in a tool window —
+        no cloud service, no separate API key. Loopback only.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="Yoo Call" anchor="right" canCloseContents="false"
+                    factoryClass="dev.yoo.jetbrains.YooToolWindowFactory"/>
+    </extensions>
+</idea-plugin>

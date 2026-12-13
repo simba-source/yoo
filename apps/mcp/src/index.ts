@@ -2,11 +2,20 @@
 import { setTimeout as pause } from "node:timers/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { ReplyText, SESSION_URI, WorkState, type HostEvent } from "@yoo/protocol";
-import { runtimeUrl } from "@yoo/shared";
+import { ReplyText, SESSION_URI, WorkState, type HostEvent, type TranscriptEvent } from "@yoo/protocol";
+import { runtimeToken, runtimeUrl } from "@yoo/shared";
 import { z } from "zod";
 
-const server = new McpServer({ name: "yoo", version: "0.0.1" });
+const server = new McpServer(
+  { name: "yoo", version: "0.0.1" },
+  {
+    instructions: "Yoo voice call loop: after yoo_connect succeeds, keep the call alive by " +
+      "repeatedly calling yoo_listen (it waits for the call to start and for the user's next " +
+      "turn). Answer every turnId with yoo_speak, or yoo_ask to ask a question back. Report " +
+      "real activity with yoo_set_state (thinking/typing/mousing) while you work. On a " +
+      "timedOut result, listen again. End with yoo_hangup only when the user ends the call.",
+  },
+);
 let token = "";
 let busy = false;
 const connect = "Focus Yoo Call (IDE command Yoo: Open Beside Agents or Yoo: Open Panel), then call yoo_connect with an empty code. Pairing codes are optional when the panel is open.";
@@ -17,12 +26,18 @@ type Result = {
   turn?: { id: string; text: string } | null;
 };
 
-async function post(event: HostEvent, signal?: AbortSignal): Promise<Result> {
+async function post(event: HostEvent | TranscriptEvent, signal?: AbortSignal): Promise<Result> {
   if (!token && event.op !== "pair" && event.op !== "attach") throw new Error(connect);
   const timeout = AbortSignal.timeout(3500);
-  const res = await fetch(`${runtimeUrl()}/host`, {
+  const path = event.op === "list" || event.op === "get" ? "/transcripts" : "/host";
+  const api = runtimeToken();
+  const res = await fetch(`${runtimeUrl()}${path}`, {
     method: "POST", redirect: "error",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(api ? { "X-Yoo-Token": api } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify(event), signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (res.status === 401) {
@@ -81,14 +96,20 @@ server.tool("yoo_connect", "Attach this MCP process to the open Yoo sidebar (or 
 }));
 
 // Polling never consumes a turn. Retrying after a tool cancellation is safe.
+// listen also waits for the user to press Call, so an agent can start its loop first.
 async function listen(ms: number, signal: AbortSignal, question?: { id: string; text: string }) {
   if (busy) throw new Error("Another listen is pending.");
   busy = true;
   try {
-    const { callId } = await post({ op: "status" }, signal);
-    if (!callId) throw new Error("Start a call in Yoo first.");
+    const deadline = Date.now() + ms;
     if (question) await post({ op: "reply", ...question }, signal);
-    const until = Date.now() + ms;
+    let callId = (await post({ op: "status" }, signal)).callId;
+    while (!callId) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return { timedOut: true, noCall: true };
+      await pause(Math.min(500, remaining), undefined, { signal });
+      callId = (await post({ op: "status" }, signal)).callId;
+    }
     do {
       const response = await post({ op: "poll" }, signal);
       if (response.callId !== callId) return { ended: true };
@@ -97,17 +118,17 @@ async function listen(ms: number, signal: AbortSignal, question?: { id: string; 
         await post({ op: "state", id, state: "thinking" }, signal);
         return { turnId: id, text, timedOut: false };
       }
-      const remaining = until - Date.now();
+      const remaining = deadline - Date.now();
       if (remaining <= 0) break;
       await pause(Math.min(250, remaining), undefined, { signal });
-    } while (Date.now() < until);
+    } while (Date.now() < deadline);
     return { timedOut: true };
   } finally {
     busy = false;
   }
 }
 
-server.tool("yoo_listen", "Get the oldest unanswered turn. Return its turnId with your reply.",
+server.tool("yoo_listen", "Wait for a call (if needed) and get the oldest unanswered turn. Return its turnId with your reply.",
   { timeoutMs }, (args, extra) => run(() => listen(args.timeoutMs, extra.signal)));
 server.tool("yoo_speak", "Answer one turn. Yoo queues the caption for playback.",
   { turnId, text: ReplyText }, args => run(() => post({ op: "reply", id: args.turnId, text: args.text })));
@@ -120,5 +141,8 @@ server.tool("yoo_hangup", "End this MCP call and clear pending turns.", {}, () =
   const { callId } = await post({ op: "status" });
   return callId ? post({ op: "hangup", callId }) : { ended: true };
 }));
+server.tool("yoo_transcripts", "List locally saved call transcripts, or fetch one call's lines. Local disk only; nothing leaves the machine.",
+  { callId: z.string().uuid().optional().describe("Omit to list recent calls; pass a callId to fetch its transcript.") },
+  args => run(() => args.callId ? post({ op: "get", callId: args.callId }) : post({ op: "list" })));
 
 await server.connect(new StdioServerTransport());

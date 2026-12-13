@@ -21,13 +21,19 @@ The agent installs it and opens **Yoo: Call to Agent**. The extension starts the
 
 Commands: **Yoo: Open Panel**, **Yoo: Start Call**, **Yoo: Hang Up**, **Yoo: Connect**, **Yoo: Disconnect**.
 
+**Hands-free:** toggle **Hands-free** in the panel and say “Hey Yoo …” while the panel is open. The wake phrase starts the call (and sends the rest of your sentence) without touching the mouse. English Web Speech only.
+
+**Coding** also offers the model two focused, consent-inherited tools after you approve a file share: **share_selection** (the lines you selected) and **share_diagnostics** (the file’s errors/warnings). Every replacement previews in the IDE diff viewer before the Apply modal.
+
+**Transcripts:** every call is saved locally as JSONL in `~/.yoo/transcripts/` (mode `0600`; nothing leaves the machine). The agent can list or read them with `yoo_transcripts`. Set `YOO_TRANSCRIPTS=0` to disable recording; set `YOO_DATA_DIR` to move the folder.
+
 [Detailed IDE notes](docs/vscode.md) · [Demo](docs/demo-script.md)
 
 **Chat** sends text to a selected IDE chat model via `vscode.lm` when the editor exposes one. It does not control an existing Cursor agent thread. **Coding** adds tools for sharing the active file and applying a small, exact replacement. You review each action in the IDE. Auto Save must be off for edits.
 
 ## Cursor + MCP
 
-Yoo’s MCP server lets the coding agent drive presence (`yoo_listen`, `yoo_speak`, `yoo_set_state`, …) while the **sidebar** is the call surface.
+Yoo’s MCP server lets the coding agent drive presence (`yoo_listen`, `yoo_speak`, `yoo_set_state`, …) while the **sidebar** is the call surface. The server ships loop **instructions** so the agent keeps the call alive unprompted, and `yoo_listen` waits for you to press **Call** instead of failing when idle.
 
 **Fastest:** paste `https://github.com/simba-source/yoo` and say **add this Yoo companion to my IDE.** Agents must run setup themselves — see [AGENTS.md](AGENTS.md).
 
@@ -62,8 +68,13 @@ Or merge manually (forward slashes work on Windows):
 ## Privacy
 
 - One local user; runtime binds `127.0.0.1` only. Do not tunnel or forward the port.
+- On shared machines, start the runtime with `YOO_REQUIRE_TOKEN=1`: local APIs then need a per-install token file (`~/.yoo/runtime.token`, mode `0600`) that the MCP server and extension read automatically. See [protocol](docs/protocol.md).
 - English Web Speech may send mic audio to the browser/webview vendor. Typed input avoids that.
 - Neural voices in the debug UI download ~94 MB once; the sidebar uses device speech synthesis for answers by default.
+
+## JetBrains
+
+A thin JCEF tool-window client for IntelliJ IDEs lives in [apps/jetbrains](apps/jetbrains) (source-complete; build with Gradle). It docks the same local runtime and pairs with Junie/AI Assistant over the same MCP server.
 
 ## Troubleshooting
 

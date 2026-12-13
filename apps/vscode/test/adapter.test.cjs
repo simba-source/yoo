@@ -221,6 +221,59 @@ test("cancelling during streaming suppresses late model parts", async () => {
   assert.equal(f.prompts.length, 0);
 });
 
+test("selection and diagnostics share focused context; replacements preview a diff", async () => {
+  const f = fixture(
+    [share()],
+    [new ToolCall("diag", "share_diagnostics", {})],
+    [new ToolCall("sel", "share_selection", {})],
+    [change()],
+    [new Text("Done")],
+  );
+  f.choose = action => action;
+  f.diffs = [];
+  f.editor.selection = { isEmpty: false };
+  f.doc.getText = range => { f.reads++; return range ? "selected text" : f.text; };
+  f.vscode.DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2 };
+  f.vscode.languages = {
+    getDiagnostics: () => [
+      { severity: 0, message: "boom", range: { start: { line: 3 } }, source: "ts" },
+      { severity: 2, message: "informational", range: { start: { line: 0 } } },
+    ],
+  };
+  f.vscode.workspace.openTextDocument = async ({ content }) => ({ uri: file(`untitled:${content}`) });
+  f.vscode.commands = { executeCommand: async (cmd, left, right) => { f.diffs.push({ cmd, left, right }); } };
+  assert.equal(await f.ask(), "Done");
+  // Only the share and the edit prompt a human; focus tools reuse the share consent.
+  assert.deepEqual(f.prompts.map(p => p.action), ["Share Once", "Apply Once"]);
+  assert.deepEqual(f.requests[1].options.tools.map(t => t.name),
+    ["replace_current_text", "share_selection", "share_diagnostics"]);
+  const roundResult = i => f.requests[i].messages.at(-2).content[0].content[0].value;
+  assert.match(roundResult(2), /boom/);
+  assert.doesNotMatch(roundResult(2), /informational/);
+  assert.match(roundResult(3), /selected text/);
+  assert.equal(f.edits.length, 1);
+  assert.deepEqual(f.diffs.map(d => d.cmd), ["vscode.diff"]);
+});
+
+test("an empty selection and unavailable diagnostics end tool access without prompting", async () => {
+  for (const [name, result] of [
+    ["share_selection", /selection is empty/i],
+    ["share_diagnostics", /unavailable/],
+  ]) {
+    const f = fixture([share()], [new ToolCall("x", name, {})], [new Text("No")]);
+    f.choose = action => action;
+    if (name === "share_selection") {
+      f.editor.selection = { isEmpty: true };
+      f.doc.getText = () => "";
+    }
+    assert.equal(await f.ask(), "No");
+    assert.deepEqual(f.prompts.map(p => p.action), ["Share Once"]);
+    assert.match(f.requests[2].messages.at(-2).content[0].content[0].value, result);
+    assert.equal(f.requests[2].options.tools, undefined);
+    assert.equal(f.edits.length, 0);
+  }
+});
+
 test("paired adapter keeps only final text across turns, rejects stale approvals and resets on a new call", async () => {
   const f = fixture([share()], [new Text("summary")], [share()], [change()], [new Text("fresh")]);
   f.choose = action => action;

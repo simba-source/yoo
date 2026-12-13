@@ -1,21 +1,37 @@
 "use strict";
 
+const fs = require("node:fs");
 const http = require("node:http");
+const os = require("node:os");
+const path = require("node:path");
 const { ensureRuntime } = require("./runtime");
 
 const UI = "http://127.0.0.1:7420/ui";
 const HOST = "http://127.0.0.1:7420/host";
 
+/** Optional loopback API token (YOO_REQUIRE_TOKEN=1). Local processes read the 0600 file. */
+function runtimeToken() {
+  try {
+    if (process.env.YOO_RUNTIME_TOKEN) return process.env.YOO_RUNTIME_TOKEN.trim();
+    const dir = process.env.YOO_DATA_DIR || path.join(os.homedir(), ".yoo");
+    return fs.readFileSync(path.join(dir, "runtime.token"), "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+
 /** POST JSON to a loopback Yoo endpoint. Never follows redirects or sends Origin. */
 function post(url, body, headers = {}, request = http.request) {
   return new Promise((resolve, reject) => {
     const payload = JSON.stringify(body);
+    const token = runtimeToken();
     const req = request(url, {
       method: "POST",
       agent: false,
       headers: {
         "Content-Type": "application/json",
         "Content-Length": Buffer.byteLength(payload),
+        ...(token ? { "X-Yoo-Token": token } : {}),
         ...headers,
       },
       signal: AbortSignal.timeout(3500),
