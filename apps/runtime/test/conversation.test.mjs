@@ -12,7 +12,6 @@ function fixture(mode = "chat") {
   ui({ op: "start" });
   assert.equal(session?.callId, null);
   const { token } = call.host({ op: "attach", workspace: "fixture", mode });
-  assert.throws(() => call.host({ op: "attach", workspace: "fixture", mode }), { status: 401 });
   assert.throws(() => call.host({ op: "poll" }), { status: 401 });
   assert.ok(!JSON.stringify(session).includes(token));
   const host = event => call.host(event, `Bearer ${token}`);
@@ -21,7 +20,7 @@ function fixture(mode = "chat") {
   return { ui, host, poll, view: () => session, advance(ms) { time += ms; call.tick(); } };
 }
 
-test("attach requires an open UI and rejects a second consumer", () => {
+test("attach requires an open UI and replaces the previous host", () => {
   let session;
   const call = new Conversation(next => { session = next; });
   assert.throws(() => call.host({ op: "attach", workspace: "x", mode: "mcp" }), { status: 401 });
@@ -29,7 +28,12 @@ test("attach requires an open UI and rejects a second consumer", () => {
   const { token } = call.host({ op: "attach", workspace: "x", mode: "mcp" });
   assert.ok(token);
   assert.equal(session.agent.workspace, "x");
-  assert.throws(() => call.host({ op: "attach", workspace: "y", mode: "chat" }), { status: 401 });
+  const again = call.host({ op: "attach", workspace: "y", mode: "chat" });
+  assert.ok(again.token);
+  assert.notEqual(again.token, token);
+  assert.equal(session.agent.workspace, "y");
+  assert.throws(() => call.host({ op: "poll" }, `Bearer ${token}`), { status: 401 });
+  assert.equal(call.host({ op: "status" }, `Bearer ${again.token}`).pending, 0);
 });
 
 test("legacy pairing codes still work when the UI requests them", () => {

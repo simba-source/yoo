@@ -115,7 +115,12 @@ class PanelBridge {
       if (error.status === 401) {
         this.open = false;
         clearInterval(this.timer);
-        this.onStatus("Panel lost the runtime. Reopen Yoo.");
+        this.timer = undefined;
+        try {
+          await this.ensureOpen();
+        } catch {
+          this.onStatus("Panel lost the runtime. Reopen Yoo.");
+        }
       }
     }
   }

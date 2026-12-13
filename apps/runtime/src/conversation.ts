@@ -135,9 +135,13 @@ export class Conversation {
       return { token: this.token };
     }
     if (event.op === "attach") {
-      if (!this.uiOpen || this.token) throw new Rejected(401);
+      if (!this.uiOpen) throw new Rejected(401);
+      // One consumer. A new localhost attach replaces the previous host so a
+      // restarted Cursor agent can connect without waiting out the MCP lease.
       this.token = randomBytes(32).toString("hex");
       this.lastSeen = this.now();
+      this.queue = [];
+      this.deadline = 0;
       this.update({ pairing: null, agent: { workspace: event.workspace, mode: event.mode }, notice: "" });
       return { token: this.token };
     }

@@ -14,7 +14,7 @@ The transcript retains the last 60 lines in memory. Up to 12 unanswered turns qu
 
 ## Native host
 
-`POST /host` with JSON, no browser Origin or redirects. Prefer `{op:"attach", workspace, mode}` when a Call UI is already open (sidebar `/ui` or debug WebSocket). Legacy `{op:"pair", code, workspace, mode}` still works with a UI-generated code. `workspace` is the selected folder name; `mode` is `chat`, `code` or `mcp`. Keep the returned token in memory only, and authenticate subsequent requests with `Authorization: Bearer …`.
+`POST /host` with JSON, no browser Origin or redirects. Prefer `{op:"attach", workspace, mode}` when a Call UI is already open (sidebar `/ui` or debug WebSocket). A new attach replaces the previous host token. Legacy `{op:"pair", code, workspace, mode}` still works with a UI-generated code. `workspace` is the selected folder name; `mode` is `chat`, `code` or `mcp`. Keep the returned token in memory only, and authenticate subsequent requests with `Authorization: Bearer …`.
 
 The IDE sidebar claims the Call UI with `POST /ui` (`open` / `poll` / `close` plus the same narrow UI events as the WebSocket). Only one UI owner at a time.
 
