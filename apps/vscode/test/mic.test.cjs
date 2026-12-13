@@ -216,7 +216,7 @@ test("call panel wires Call, Unmute, and Hang up without a dead mute handler", (
   assert.match(html, /yooMic\.noteCall\(callId \|\| null\)/);
   assert.match(html, /op: "start"/);
   assert.match(html, /op: "hangup"/);
-  assert.match(html, /command: "yoo.connect"/);
+  assert.match(html, /type: "connect-agent"/);
   assert.doesNotMatch(html, /onerror = \(\) => \{ mic = false/);
   assert.doesNotMatch(html, /catch \{\}/);
   const source = readFileSync(join(__dirname, "../panel.js"), "utf8");

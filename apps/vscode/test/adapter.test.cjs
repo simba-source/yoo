@@ -311,8 +311,6 @@ test("commands are opt-in, require trust and explicit selections, auto-attach an
   assert.ok(commands["yoo.openBesideAgents"]);
   assert.deepEqual(events.filter(e => !e.bridge), [
     { execute: "workbench.action.focusAuxiliaryBar" },
-    { execute: "yoo.panel.aux.focus" },
-    { execute: "yoo.panel.focus" },
     { open: true },
     { vendor: "copilot" },
     { attach: true, workspace: "example", mode: "code" },

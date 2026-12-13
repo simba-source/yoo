@@ -10,7 +10,7 @@ Paste this into your coding agent:
 
 Say: **add this Yoo companion to my IDE.**
 
-The agent installs it and opens **Yoo: Open Beside Agents**. The extension starts the local runtime. You pick an avatar, press **Call**, and talk.
+The agent installs it and opens **Yoo: Call to Agent**. The extension starts the local runtime. You pick an avatar and a voice, press **Call to Agent**, and talk.
 
 ### In the Call panel
 
@@ -49,7 +49,7 @@ Or merge manually (forward slashes work on Windows):
 
 ### Two-way call in Cursor
 
-1. Open **Yoo: Open Beside Agents** and pick a companion (Owl, Bear, Fox, Otter, Capy, or Bot).
+1. Open **Yoo: Call to Agent** (status bar, editor title, or command palette) and pick a companion (Owl, Bear, Fox, Otter, Capy, or Bot) and a voice.
 2. Press **Call**. The panel asks the agent chat to `yoo_connect` with an empty code. Legacy pairing codes still work if you pass one.
 3. The agent loops `yoo_listen` → `yoo_speak` / `yoo_ask`, with `yoo_set_state` as needed.
 
@@ -67,7 +67,7 @@ Or merge manually (forward slashes work on Windows):
 
 ## Troubleshooting
 
-- **Sidebar can’t connect:** run **Yoo: Open Beside Agents** again. The panel starts the runtime. `/health` should report protocol `2`.
+- **Call can’t connect:** run **Yoo: Call to Agent** again. The panel starts the runtime. `/health` should report protocol `2`.
 - **UI busy:** close the other Yoo sidebar or debug browser tab that owns the call UI.
 - **No agent:** press **Call** or **Connect agent** in the panel so this chat runs `yoo_connect` with an empty code.
 - **No answer:** check IDE approvals, or that the agent is still looping listen/speak.

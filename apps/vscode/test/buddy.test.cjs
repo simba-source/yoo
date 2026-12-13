@@ -27,6 +27,8 @@ test("muse stills are the call companions", () => {
   }
   assert.equal(buddy.POSE_FILES.desk_thinking, "desk-typing.jpg");
   assert.equal(buddy.poseForState("speaking"), "facing_camera");
+  assert.equal(buddy.poseForState("listening"), "desk_idle");
+  assert.equal(buddy.poseForState("thinking"), "desk_typing");
   const buttons = buddy.choiceButtons({ owl: "owl.jpg", bear: "bear.jpg" });
   assert.match(buttons, /data-buddy="owl"/);
   assert.match(buttons, /src="bear.jpg"/);
@@ -61,19 +63,23 @@ test("call panel renders the muse stills instead of cartoon rigs", () => {
     cspSource: "https://webview.test",
     asWebviewUri: (uri) => `https://webview.test${uri.path}`,
   });
-  assert.match(html, /buddy-stage/);
-  assert.match(html, /Choose your desk buddy/);
+  assert.match(html, /class="stage"/);
+  assert.match(html, /Choose an avatar/);
+  assert.match(html, /aria-label="Voice"/);
+  assert.match(html, /Call to Agent/);
   assert.match(html, /class="stage-still"/);
   assert.match(html, /media\/avatars\/bear\/desk-idle\.jpg/);
   assert.match(html, /media\/avatars\/owl\/facing-camera\.jpg/);
-  for (const label of ["Owl, Speckled owl", "Bear, Chubby bear", "Fox, Desk fox", "Otter, River otter", "Capy, Capybara", "Bot, Desk bot", "Upload", "Generate", "Connect agent"]) {
+  for (const label of ["Owl, Speckled owl", "Bear, Chubby bear", "Fox, Desk fox", "Otter, River otter", "Capy, Capybara", "Bot, Desk bot"]) {
     assert.ok(html.includes(label), label);
   }
+  assert.doesNotMatch(html, /id="upload"/);
+  assert.doesNotMatch(html, /id="generate"/);
   assert.doesNotMatch(html, /Copilot/i);
   assert.doesNotMatch(html, /viewBox="0 0 640 416"/);
   assert.doesNotMatch(html, /Pip|Nori|Mochi|Dot/);
   assert.match(html, /img-src https:\/\/webview\.test data:/);
-  assert.match(html, /replace\(\/\\\.\[\^\.\]\+\$\//);
+  assert.match(html, /connect-agent/);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 3);
   for (const [index, match] of scripts.entries()) {

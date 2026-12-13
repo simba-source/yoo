@@ -1,6 +1,6 @@
 # Try Yoo
 
-Follow the [setup](../README.md). Primary surface: **Yoo: Open Beside Agents** (auxiliary bar on the right). The extension starts the runtime.
+Follow the [setup](../README.md). Primary surface: **Yoo: Call to Agent** (editor column beside the agent chat). The extension starts the runtime.
 
 1. Open the Yoo panel. Connect an agent (**Yoo: Connect** or MCP `yoo_connect`). Press **Call**.
 2. Type “Remember that my sample project is called Orchid.” Wait for the agent caption. Ask “What did I name it?”

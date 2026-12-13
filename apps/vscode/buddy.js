@@ -36,10 +36,10 @@
     return BUDDIES.find((buddy) => buddy.id === id) || BUDDIES.find((buddy) => buddy.id === DEFAULT_ID);
   }
 
+  /** Three stills: desk while idle or listening, typing while working, camera while speaking. */
   function poseForState(state) {
-    if (state === "typing" || state === "mousing") return "desk_typing";
-    if (state === "thinking") return "desk_thinking";
     if (state === "speaking" || state === "asking") return "facing_camera";
+    if (state === "typing" || state === "mousing" || state === "thinking") return "desk_typing";
     return "desk_idle";
   }
 

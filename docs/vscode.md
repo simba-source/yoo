@@ -1,6 +1,6 @@
 # Yoo sidebar in VS Code / Cursor
 
-Yoo’s primary surface is a **Call webview** in the activity bar and the **auxiliary / secondary sidebar** (beside Agents in Cursor): still companions (Owl, Bear, Fox, Otter, Capy, Bot), Upload, Generate, state chip, captions, Call / Hang up / mute. The extension **auto-starts** the local runtime when the panel opens. In Cursor, **Call** asks the agent chat to `yoo_connect` with an empty code. A language-model picker is only used when the IDE exposes one. Generate stores a prompt locally; this repo has no image model.
+Yoo’s primary surface is **Yoo: Call to Agent**: an editor column beside the agent chat (Cursor will not accept a secondary-sidebar view container). Still companions (Owl, Bear, Fox, Otter, Capy, Bot), a voice picker, captions, mute, and hang up. The extension **auto-starts** the local runtime when the panel opens. **Call to Agent** asks the active IDE agent to connect — in Cursor that is `yoo_connect` with an empty code. Other names appear only when this IDE actually returns a chat model.
 
 ## Run
 
@@ -15,7 +15,7 @@ That builds if needed, links the extension, starts the runtime, and opens an Ext
 Manual pieces if you are debugging:
 
 1. `pnpm build` then open the Yoo Call panel — the extension spawns the runtime if `/health` is down.
-2. **Yoo: Open Beside Agents** (or **Yoo: Open Panel**) in a trusted local folder.
+2. **Yoo: Call to Agent** (or **Yoo: Open Call**) in a trusted local folder.
 3. **Chat model path (when the IDE exposes one):** **Yoo: Connect** / **Connect agent**. Pick folder, Chat/Coding, and model. Auto-attach — no pairing code.
 4. **Cursor / MCP path:** keep the panel open; agent calls `yoo_connect` with an empty code.
 5. Press **Call**. **Yoo: Disconnect** stops a host session that the extension started.

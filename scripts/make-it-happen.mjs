@@ -339,8 +339,8 @@ async function main() {
   console.log(`  extension ${link}`);
   if (host?.pid) console.log(`  hostPid   ${host.pid} (${host.ide})`);
   console.log("");
-  console.log("Agents: call yoo_connect with the Yoo sidebar open (no pairing code).");
-  console.log("Product face is the IDE sidebar — not the browser page on :7420.");
+  console.log("Agents: call yoo_connect with Yoo Call open (no pairing code).");
+  console.log("Product face is Yoo: Call to Agent (editor column beside the agent chat) — not the browser page on :7420.");
   console.log("If MCP tools stay offline: bump YOO_MCP_REV in mcp.json (install already did once) — never ask the user to click Reload.");
   if (!host && !noHost && !dry) {
     console.log("Could not launch IDE CLI. Extension is linked; reload Cursor window to pick it up.");

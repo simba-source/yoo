@@ -4,7 +4,7 @@ When a user pastes `https://github.com/simba-source/yoo` (or a clone path) and s
 
 Only stop for steps that truly need a human: microphone permission, IDE chat sign-in, or a single IDE reload if the CLI cannot reload the window.
 
-**Product face:** the **Yoo Call webview** in VS Code/Cursor (activity bar **and** auxiliary/secondary sidebar beside Agents) — not the standalone browser page on `:7420`. Prefer **Yoo: Open Beside Agents**.
+**Product face:** the **Yoo Call** column beside the agent chat — command **Yoo: Call to Agent** (`yoo.openBesideAgents`), the status-bar button, or the editor-title Call button. Cursor rejects extension view containers on the secondary sidebar, so Call is an editor column on the right of the file, next to Agents. Not the left activity bar, not the Explorer footer, and not the browser page on `:7420`.
 
 ## One command (preferred)
 
@@ -32,13 +32,13 @@ Flags agents may use:
 3. **Verify** `http://127.0.0.1:7420/health` returns protocol `2`.
 4. **Verify** MCP: `yoo_ensure_ui` / `yoo_call_status`. If tools are missing/errored, **do not ask the user to click Reload** — bump `mcpServers.yoo.env.YOO_MCP_REV` in `%USERPROFILE%\.cursor\mcp.json` (or re-run `pnpm yoo:install-cursor`, which writes a fresh rev). Cursor treats that as a new server config and respawns tools. `cursor --add-mcp` is broken on Windows (`cursor.cmd` strips JSON quotes); skip it there.
 5. **Attach** with `yoo_connect` **without** a pairing code once the Yoo Call panel owns the UI. Legacy codes still work if supplied.
-6. **Call** — ask the user to press **Call** in the panel (mic/UI gesture). Then loop `yoo_listen` → `yoo_set_state` as needed → `yoo_speak` / `yoo_ask`. Follow `.cursor/rules/yoo-call.mdc`.
+6. **Call** — ask the user to press **Call to Agent** (status bar, editor title, or the command). Then loop `yoo_listen` → `yoo_set_state` as needed → `yoo_speak` / `yoo_ask`. Follow `.cursor/rules/yoo-call.mdc`.
 
 Hard truth: MCP tools are agent-invoked. You talk back while this agent turn is active and you keep calling the tools. The Call panel’s **Call** button asks the Cursor agent chat to `yoo_connect` with an empty code. A language-model host is optional and is not the Cursor path.
 
 ## VS Code
 
-Same: run `pnpm yoo:install`. Open/focus **Yoo: Open Beside Agents** in the Extension Development Host (auto-open is attempted). **Call** attaches without a pairing code when the panel is open.
+Same: run `pnpm yoo:install`. **Yoo: Call to Agent** opens the call column in the Extension Development Host (auto-open is attempted). **Call** attaches without a pairing code when that panel is open.
 
 ## What you must not do
 
