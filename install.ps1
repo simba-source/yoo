@@ -42,8 +42,13 @@ if (Test-Path (Join-Path $dest ".git")) {
     Write-Host "Yoo: updating existing checkout at $dest"
     git -C $dest pull --ff-only
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "Yoo: could not update $dest (local changes?). Fix or delete that folder and re-run." -ForegroundColor Red
-        exit 1
+        Write-Host "Yoo: local changes found — stashing them (recoverable via 'git stash pop') and retrying"
+        git -C $dest stash push --include-untracked -m "yoo-installer" | Out-Null
+        git -C $dest pull --ff-only
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "Yoo: could not update $dest. Delete that folder and re-run this command." -ForegroundColor Red
+            exit 1
+        }
     }
 } elseif (Test-Path $dest) {
     Write-Host "Yoo: $dest exists but is not a Yoo checkout. Move it aside and re-run." -ForegroundColor Red
