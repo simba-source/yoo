@@ -38,8 +38,9 @@ landed, and clearly-scoped next steps. It is intentionally honest about limits.
 ### High value
 1. **MuseTalk / prompt-to-image.** The sidebar already uses the animated SVG desk companions.
    Still open: an opt-in MuseTalk mouth worker, and a real local image model behind Generate.
-2. **Packaging / one-click launcher.** Prebuilt desktop launcher or a `.vsix` so newcomers skip the
-   two-terminal dance.
+2. ~~Packaging / one-click launcher.~~ Shipped: self-contained VSIX on GitHub Releases
+   (bundled runtime + MCP server, editor-as-Node, MCP auto-registration on activation).
+   Still open: VS Code Marketplace listing so install is one click inside the editor.
 3. ~~Security hardening.~~ Token-file isolation shipped (`YOO_REQUIRE_TOKEN=1`). Still open:
    tighter CSP review and a documented threat model for multi-user machines.
 

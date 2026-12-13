@@ -9,6 +9,7 @@ const { PanelBridge } = require("./bridge");
 const { YooPanel } = require("./panel");
 const { copilot } = require("./model");
 const { detectAgents } = require("./agents");
+const { ensureMcpRegistered } = require("./mcp-register");
 
 /** Agents / make-it-happen set YOO_AUTO_OPEN or drop .yoo-auto-open next to the extension. */
 function shouldAutoOpenPanel(vscode, extensionPath) {
@@ -57,6 +58,8 @@ function readTheme(vscode) {
  */
 function register(context, vscode, connectHost = pair, resolve = realpath, Bridge = PanelBridge) {
   const { window, workspace, commands } = vscode;
+  // Make yoo_* tools visible to the agent chat with no manual MCP setup.
+  ensureMcpRegistered(context, vscode);
   const status = window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   status.command = "yoo.openBesideAgents";
   status.text = "$(call-outgoing) Call to Agent";

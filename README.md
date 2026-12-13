@@ -4,7 +4,15 @@ Talk to your coding agent **inside the IDE**. Yoo is the Call panel on the **rig
 
 ## Add this companion
 
-**Windows, one line (PowerShell):**
+**Easiest (VS Code or Cursor, no build tools needed):**
+
+1. Download **yoo-vscode.vsix** from the [latest release](https://github.com/simba-source/yoo/releases/latest).
+2. In VS Code: Extensions view (`Ctrl+Shift+X`) → **⋯** menu → **Install from VSIX…** → pick the file → reload.
+3. Click **Call to Agent** in the status bar. Done.
+
+The VSIX is self-contained: the extension starts the bundled runtime through the editor itself (no Node.js install) and registers the Yoo MCP tools with your agent chat automatically on activation.
+
+**Windows, one line from source (PowerShell):**
 
 ```powershell
 iwr -UseBasicParsing https://raw.githubusercontent.com/simba-source/yoo/main/install.ps1 | iex

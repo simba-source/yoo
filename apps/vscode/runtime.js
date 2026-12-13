@@ -26,11 +26,12 @@ function healthOk(request = http.request) {
   });
 }
 
-/** Resolve `apps/runtime/dist/index.js` next to a linked or monorepo extension. */
+/** Resolve the runtime entry: monorepo sibling build, then the bundled copy in a VSIX. */
 function findRuntimeEntry(extensionPath) {
   if (typeof extensionPath !== "string" || !extensionPath) return null;
   const candidates = [
     join(extensionPath, "..", "runtime", "dist", "index.js"),
+    join(extensionPath, "runtime", "dist", "index.mjs"),
     join(extensionPath, "runtime", "dist", "index.js"),
   ];
   return candidates.find(existsSync) || null;
@@ -54,6 +55,12 @@ async function ensureRuntime(extensionPath, { request = http.request, spawnProc 
     detached: true,
     stdio: "ignore",
     windowsHide: true,
+    env: {
+      ...process.env,
+      // Inside VS Code/Cursor, process.execPath is the editor's Electron binary;
+      // this flag makes it run plain Node, so users need no Node.js install.
+      ELECTRON_RUN_AS_NODE: "1",
+    },
   });
   child.unref();
   for (let i = 0; i < 40; i++) {

@@ -46,3 +46,5 @@ playwright-report/
 /apps/ui/src-tauri/
 /assets/avatars/
 /services/avatar/
+apps/vscode/runtime/
+apps/vscode/mcp/

@@ -65,6 +65,10 @@
     }
   },
   "scripts": {
-    "test": "node --test test/contributes.test.cjs test/agents.test.cjs test/voices.test.cjs test/adapter.test.cjs test/host.test.cjs test/bridge.test.cjs test/runtime.test.cjs test/buddy.test.cjs test/mic.test.cjs"
+    "vscode:prepublish": "node bundle.cjs",
+    "test": "node --test test/contributes.test.cjs test/agents.test.cjs test/voices.test.cjs test/adapter.test.cjs test/host.test.cjs test/bridge.test.cjs test/runtime.test.cjs test/buddy.test.cjs test/mic.test.cjs test/mcp-register.test.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
   }
 }
