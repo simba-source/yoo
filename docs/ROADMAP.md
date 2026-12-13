@@ -27,6 +27,7 @@ landed, and clearly-scoped next steps. It is intentionally honest about limits.
 - **Richer coding tools.** After the reviewed file share: selection and diagnostics sharing, and a diff preview before the Apply modal.
 - **Self-driving MCP loop.** The server ships `instructions`, and `yoo_listen` waits for the user to press Call instead of erroring.
 - **JetBrains client (source).** A JCEF tool-window plugin in `apps/jetbrains` docks the same runtime; Junie/AI Assistant attach over the same MCP server.
+- **Self-absorbing install.** On first activation Yoo detects the IDE flavor (VS Code / Insiders / Cursor), merges its MCP server into that IDE's user config, warms the bundled runtime, opens the Call panel, and hands the IDE's own agent chat a connect prompt — the host agent finishes setup itself.
 
 ## Theme sync: honest boundaries
 

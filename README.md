@@ -10,7 +10,7 @@ Talk to your coding agent **inside the IDE**. Yoo is the Call panel on the **rig
 2. In VS Code: Extensions view (`Ctrl+Shift+X`) → **⋯** menu → **Install from VSIX…** → pick the file → reload.
 3. Click **Call to Agent** in the status bar. Done.
 
-The VSIX is self-contained: the extension starts the bundled runtime through the editor itself (no Node.js install) and registers the Yoo MCP tools with your agent chat automatically on activation.
+The VSIX is self-contained: the extension starts the bundled runtime through the editor itself (no Node.js install) and registers the Yoo MCP tools with your agent chat automatically on activation. **First run absorbs into your IDE:** Yoo detects the IDE flavor, warms the runtime, opens the Call panel, and asks the IDE's own agent chat to connect itself (`yoo_ensure_ui` → `yoo_connect`) — one reload finishes the handshake. Works the same in VS Code, VS Code Insiders, and Cursor.
 
 **Windows, one line from source (PowerShell):**
 

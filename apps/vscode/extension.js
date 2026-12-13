@@ -10,6 +10,7 @@ const { YooPanel } = require("./panel");
 const { copilot } = require("./model");
 const { detectAgents } = require("./agents");
 const { ensureMcpRegistered } = require("./mcp-register");
+const { absorbHost } = require("./absorb");
 
 /** Agents / make-it-happen set YOO_AUTO_OPEN or drop .yoo-auto-open next to the extension. */
 function shouldAutoOpenPanel(vscode, extensionPath) {
@@ -322,6 +323,10 @@ function register(context, vscode, connectHost = pair, resolve = realpath, Bridg
 let shutdown;
 function activate(context) {
   shutdown = register(context, require("vscode"));
+  // First run only: detect the host IDE, register MCP for it, warm the runtime,
+  // open the Call panel, and let the IDE's own agent finish the handshake.
+  const vscode = require("vscode");
+  setTimeout(() => { void absorbHost(context, vscode); }, 800);
 }
 function deactivate() {
   return shutdown?.();
